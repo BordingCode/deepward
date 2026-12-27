@@ -15,7 +15,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Tiny5&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/main.css?v=9">
+  <link rel="stylesheet" href="css/main.css?v=11">
 </head>
 <body>
   <div id="app">
@@ -73,6 +73,7 @@
         </div>
         <div id="village-body"></div>
         <div id="dive-bar">
+          <div id="node-info"></div>
           <div id="start-pick"></div>
           <button id="village-go" class="big go">Start a new dive ⇣</button>
         </div>
@@ -98,7 +99,7 @@
       }
     }, 4000);
   </script>
-  <script type="module" src="js/main.js?v=9"></script>
+  <script type="module" src="js/main.js?v=11"></script>
   <script>
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });

@@ -11,7 +11,8 @@ Read `~/cc/gamedev-kb/INDEX.md` before changing game code.
 - `js/gen.js` — mine generation per seed + opts {heat, seams, lanterns, crates, start}.
 - `js/art.js` — all pixel art drawn in code; `buildSurface(built)` = village that grows (smithy/lamp shop/store/workshop/shrine/smelter/rig/waystone; lit after the ending).
 - `js/render.js` — low-res canvas + crisp upscale, banded half-res light, per-layer darkness/tint, "3 hits" label, cracks, `drawEnding(t)`.
-- `js/main.js` — input, HUD, boon cards, summary, village tabs (Upgrades by branch / Milestones & journal + smelter + Heat), ending.
+- `js/icons.js` — 12×12 pixel icons per upgrade node (`MAP` id → icon + accent).
+- `js/main.js` — input, HUD, boon cards, summary, village tabs (Upgrades = visual icon tree per branch via `treeLayout`, tap a tile → card + Buy in the sticky dive bar / Milestones & journal + smelter + Heat), ending.
 - `tools/pacing.mjs` — **pacing robot**: plays the whole game (dives + buying). `node tools/pacing.mjs [players] [maxDives] [careful|careless]`.
 - Tests: `node --test tests/` (29 tests).
 - Debug: `window.__dw` — `state()`, `run`, `meta`, `tp(x,y)`, `give(ore,n)`, `oil(v)`, `store({coal:5})`, `recall()`, `hold('down')`, `unlock(true|false)` (max/clear whole web), `offer()`, `heart()` (teleport next to the Heart), `village()`.

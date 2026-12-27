@@ -2,17 +2,18 @@
 import {
   TS, ORES, ORE_KEYS, TILES, BRANCHES, TREE, BOONS, TAGS, MILESTONES, JOURNAL, LAYERS, TIER_NAMES,
   SMELT_RATE, HEAT_MAX, GROUND, layerIndex,
-} from './data.js?v=9';
+} from './data.js?v=11';
 import {
   createMeta, nodeState, buyNode, lvl, perks, startOptions, smelt, mergeMeta, affordableCount, boonPool, setHeat, canAfford,
-} from './meta.js?v=9';
+} from './meta.js?v=11';
 import {
   createRun, step, toggleRecall, packCount, depthOf, packFull, addOre, pickBoon, rerollOffer, makeOffer,
   serializeRun, deserializeRun, boonDef, SAVE_VERSION,
-} from './world.js?v=9';
-import { buildArt, buildSurface } from './art.js?v=9';
-import { createRenderer } from './render.js?v=9';
-import { sfx, unlockAudio, isMuted, setMuted } from './audio.js?v=9';
+} from './world.js?v=11';
+import { buildArt, buildSurface } from './art.js?v=11';
+import { nodeIcon } from './icons.js?v=11';
+import { createRenderer } from './render.js?v=11';
+import { sfx, unlockAudio, isMuted, setMuted } from './audio.js?v=11';
 
 const SAVE_KEY = 'deepward_save_v5';
 const STEP = 1 / 60;
@@ -30,6 +31,7 @@ let R = null;
 let forcedDir = null;
 let beatT = 0, saveT = 0, endT = 0;
 let vtab = 'up', btab = 'pick';
+const tsel = {};
 const keys = new Set();
 
 // ---------- save ----------
@@ -387,19 +389,80 @@ function renderUpgrades() {
     gear: `${pk.hearts} hearts${pk.way ? ` · start as deep as ${startOptions(meta).slice(-1)[0]} m` : ''}`,
     boons: `${boonPool(meta).filter((x) => !x.curse).length} boons in the pool · ${pk.cards} cards per offer`,
   }[btab];
-  const depthOf = (n) => { let d = 0, c = n; while (c.req) { d++; c = TREE.find((x) => x.id === c.req); } return Math.min(d, 3); };
-  const nodes = TREE.filter((n) => n.branch === btab).map((n) => {
-    const s = nodeState(meta, n.id);
-    const pips = n.costs.length > 1 ? `<span class="pips">${n.costs.map((_, i) => `<i class="${i < s.level ? 'on' : ''}"></i>`).join('')}</span>` : (s.level ? '<span class="owned">✓ owned</span>' : '');
-    let btn;
-    if (s.state === 'max') btn = n.costs.length > 1 ? '<button disabled>Max</button>' : '';
-    else if (s.state === 'locked') btn = '<button disabled class="lock">Locked</button>';
-    else btn = `<button data-buy="${n.id}" ${s.state === 'poor' ? 'disabled' : ''}>${s.level ? 'Upgrade' : 'Buy'}</button>`;
-    const sub = s.state === 'locked' ? `Needs ${esc(s.needs)}` : esc(n.desc(s.level));
-    const price = s.state === 'max' || s.state === 'locked' ? '' : `<span class="price">${costHtml(s.cost)}</span>`;
-    return `<div class="node ${s.state}" style="--ind:${depthOf(n)}"><div class="nt"><b>${esc(n.name)}</b>${pips}<small>${sub}</small>${price}</div>${btn}</div>`;
+  return `<div class="btabs">${tabs}</div><p class="blurb"><b>${esc(summary)}</b></p>${treeHtml(btab)}`;
+}
+
+// ---- the upgrade tree: icon tiles joined by lines, grown downwards like the mine ----
+const ROWH = 84, TILE = 54;
+function treeLayout(branch) {
+  const nodes = TREE.filter((n) => n.branch === branch);
+  const ids = new Set(nodes.map((n) => n.id));
+  const parent = (n) => (n.req && ids.has(n.req) ? n.req : null);
+  const depth = {};
+  const dep = (n) => (depth[n.id] ??= parent(n) ? dep(TREE.find((x) => x.id === n.req)) + 1 : 0);
+  nodes.forEach(dep);
+  const pos = {};
+  let row = 0;
+  for (let d = 0; d <= Math.max(...Object.values(depth)); d++) {
+    const kids = (n) => nodes.some((m) => parent(m) === n.id);
+    // when a row wraps, nodes without children go first so no line runs behind a tile
+    const all = nodes.filter((n) => depth[n.id] === d).sort((p, q) => kids(p) - kids(q));
+    const chunks = Math.ceil(all.length / 6), size = Math.ceil(all.length / chunks);
+    for (let c = 0; c < chunks; c++) {
+      const part = all.slice(c * size, c * size + size);
+      const sp = Math.min(24, 100 / part.length);
+      // want: siblings spread around their parent; roots spread evenly
+      const want = part.map((n, i) => {
+        if (!parent(n)) return (i + 0.5) / part.length * 100;
+        const sib = part.filter((m) => parent(m) === parent(n));
+        return pos[parent(n)].x + (sib.indexOf(n) - (sib.length - 1) / 2) * sp;
+      });
+      const key = (n, i) => (parent(n) ? pos[parent(n)].x * 100 : 0) + i;
+      const order = part.map((n, i) => i).sort((i, j) => key(part[i], i) - key(part[j], j));
+      const xs = order.map((i) => want[i]);
+      for (let i = 0; i < xs.length; i++) xs[i] = Math.max(xs[i], i ? xs[i - 1] + sp : sp / 2);
+      for (let i = xs.length - 1; i >= 0; i--) xs[i] = Math.min(xs[i], i < xs.length - 1 ? xs[i + 1] - sp : 100 - sp / 2);
+      order.forEach((i, k) => { pos[part[i].id] = { x: xs[k], y: row * ROWH + 8 }; });
+      row++;
+    }
+  }
+  return { nodes, pos, parent, h: row * ROWH };
+}
+function treeHtml(branch) {
+  const { nodes, pos, parent, h } = treeLayout(branch);
+  const lines = nodes.filter(parent).map((n) => {
+    const p = pos[n.req], c = pos[n.id];
+    const lit = lvl(meta, n.req) >= (n.reqLv || 1);
+    // children of different parents in the same row get their own bar height, so lines never merge
+    const ps = [...new Set(nodes.filter((m) => parent(m) && pos[m.id].y === c.y).map((m) => m.req))];
+    const y1 = p.y + TILE, y2 = c.y, mid = y2 - 8 - ps.indexOf(n.req) * 8;
+    return `<path class="${lit ? 'lit' : ''}" d="M${p.x} ${y1}V${mid}H${c.x}V${y2}"/>`;
   }).join('');
-  return `<div class="btabs">${tabs}</div><p class="blurb"><b>${esc(summary)}</b></p><div class="tree">${nodes}</div>`;
+  const sel = tsel[branch];
+  const tiles = nodes.map((n) => {
+    const s = nodeState(meta, n.id);
+    const pips = n.costs.length > 1 ? `<span class="lv">${n.costs.map((_, i) => `<i class="${i < s.level ? 'on' : ''}"></i>`).join('')}</span>` : '';
+    const cls = [s.state, s.level ? 'owned' : '', sel === n.id ? 'sel' : ''].join(' ');
+    return `<button class="tn ${cls}" data-node="${n.id}" style="left:${pos[n.id].x}%;top:${pos[n.id].y}px" aria-label="${esc(n.name)}"><img src="${nodeIcon(n.id)}" alt="">${pips}</button>`;
+  }).join('');
+  return `<div class="ttree" style="height:${h}px"><svg viewBox="0 0 100 ${h}" preserveAspectRatio="none">${lines}</svg>${tiles}</div>`;
+}
+function pickDefault(branch) {
+  const ns = TREE.filter((n) => n.branch === branch);
+  const st = (n) => nodeState(meta, n.id).state;
+  return (ns.find((n) => st(n) === 'buy') || ns.find((n) => st(n) === 'poor') || ns[0]).id;
+}
+function nodeInfoHtml() {
+  if (vtab !== 'up') return '';
+  if (!tsel[btab] || !TREE.some((n) => n.id === tsel[btab] && n.branch === btab)) tsel[btab] = pickDefault(btab);
+  const n = TREE.find((x) => x.id === tsel[btab]), s = nodeState(meta, n.id);
+  const desc = n.desc(Math.max(1, s.level)).replace(/\s*\([^)]*now\)/, '');
+  const lv = n.costs.length > 1 ? `<span class="lvl">${s.level}/${n.costs.length}</span>` : (s.level ? '<span class="lvl">✓</span>' : '');
+  let foot;
+  if (s.state === 'max') foot = '<span class="dim">Done</span>';
+  else if (s.state === 'locked') foot = `<span class="dim">Needs ${esc(s.needs)}</span>`;
+  else foot = `<span class="price">${costHtml(s.cost)}</span><button data-buy="${n.id}" ${s.state === 'poor' ? 'disabled' : ''}>${s.level ? 'Upgrade' : 'Buy'}</button>`;
+  return `<div class="ni"><img src="${nodeIcon(n.id)}" alt=""><div><b>${esc(n.name)}</b>${lv}<small>${esc(desc)}</small></div></div><div class="nib">${foot}</div>`;
 }
 const TIER_MUL_LOCAL = [1, 3, 9, 27, 81];
 
@@ -428,7 +491,9 @@ function renderVillage() {
   renderStore();
   for (const b of document.querySelectorAll('#vtabs button')) b.classList.toggle('on', b.dataset.tab === vtab);
   $('#village-body').innerHTML = vtab === 'up' ? renderUpgrades() : renderTown();
+  $('#node-info').innerHTML = nodeInfoHtml();
   for (const b of document.querySelectorAll('[data-branch]')) b.onclick = () => { sfx.click(); btab = b.dataset.branch; renderVillage(); };
+  for (const b of document.querySelectorAll('[data-node]')) b.onclick = () => { sfx.click(); tsel[btab] = b.dataset.node; renderVillage(); };
   for (const b of document.querySelectorAll('[data-buy]')) b.onclick = () => {
     if (buyNode(meta, b.dataset.buy)) { sfx.buy(); refreshSurface(); save(); renderVillage(); }
   };

@@ -1,9 +1,9 @@
 // Deepward service worker. Network-first for freshness, cache fallback for offline.
-const CACHE = 'deepward-v9';
+const CACHE = 'deepward-v11';
 const ASSETS = [
-  './', 'index.html', 'manifest.json', 'css/main.css?v=9',
-  'js/main.js?v=9', 'js/data.js?v=9', 'js/rng.js?v=9', 'js/gen.js?v=9', 'js/world.js?v=9', 'js/meta.js?v=9',
-  'js/art.js?v=9', 'js/render.js?v=9', 'js/audio.js?v=9',
+  './', 'index.html', 'manifest.json', 'css/main.css?v=11',
+  'js/main.js?v=11', 'js/data.js?v=11', 'js/rng.js?v=11', 'js/gen.js?v=11', 'js/world.js?v=11', 'js/meta.js?v=11',
+  'js/art.js?v=11', 'js/icons.js?v=11', 'js/render.js?v=11', 'js/audio.js?v=11',
   'icons/icon-192.png', 'icons/icon-512.png',
 ];
 self.addEventListener('install', (e) => {

@@ -8,10 +8,10 @@ import {
   FALL_HURT, GRAVITY, MAX_FALL, WALK_TIME, CLIMB_DOWN_TIME, HOP_TIME, RECALL_BASE, RECALL_PER_M,
   CREAK_TIME, CHAIN_CREAK, LAVA_WARN, LAVA_TICK, LAVA_HURT_EVERY, TREMOR_GAP, TREMOR_WARN, HEART_DEPTH,
   HEAT_MAX, BOONS, hardAt, layerIndex, heatMods,
-} from './data.js?v=9';
-import { generate } from './gen.js?v=9';
-import { RNG } from './rng.js?v=9';
-import { perks, boonPool, checkMilestones } from './meta.js?v=9';
+} from './data.js?v=11';
+import { generate } from './gen.js?v=11';
+import { RNG } from './rng.js?v=11';
+import { perks, boonPool, checkMilestones } from './meta.js?v=11';
 
 export const SAVE_VERSION = 5;
 const DIRS = { left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1] };
