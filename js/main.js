@@ -2,17 +2,17 @@
 import {
   TS, ORES, ORE_KEYS, TILES, BRANCHES, TREE, BOONS, TAGS, MILESTONES, JOURNAL, LAYERS, TIER_NAMES,
   SMELT_RATE, HEAT_MAX, GROUND, layerIndex,
-} from './data.js?v=7';
+} from './data.js?v=8';
 import {
   createMeta, nodeState, buyNode, lvl, perks, startOptions, smelt, mergeMeta, affordableCount, boonPool, setHeat, canAfford,
-} from './meta.js?v=7';
+} from './meta.js?v=8';
 import {
   createRun, step, toggleRecall, packCount, depthOf, packFull, addOre, pickBoon, rerollOffer, makeOffer,
   serializeRun, deserializeRun, boonDef, SAVE_VERSION,
-} from './world.js?v=7';
-import { buildArt, buildSurface } from './art.js?v=7';
-import { createRenderer } from './render.js?v=7';
-import { sfx, unlockAudio, isMuted, setMuted } from './audio.js?v=7';
+} from './world.js?v=8';
+import { buildArt, buildSurface } from './art.js?v=8';
+import { createRenderer } from './render.js?v=8';
+import { sfx, unlockAudio, isMuted, setMuted } from './audio.js?v=8';
 
 const SAVE_KEY = 'deepward_save_v5';
 const STEP = 1 / 60;

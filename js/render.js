@@ -1,8 +1,8 @@
 // Deepward renderer: world -> low-res game canvas -> crisp upscale to the screen.
-import { T, TS, TILES, W, H, GROUND, SHAFT_X, TOO_HARD, layerIndex } from './data.js?v=7';
-import { art, tileKey, BASES } from './art.js?v=7';
-import { hash2 } from './rng.js?v=7';
-import { tileAt, digInfo } from './world.js?v=7';
+import { T, TS, TILES, W, H, GROUND, SHAFT_X, TOO_HARD, layerIndex } from './data.js?v=8';
+import { art, tileKey, BASES } from './art.js?v=8';
+import { hash2 } from './rng.js?v=8';
+import { tileAt, digInfo } from './world.js?v=8';
 
 const mk = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
 const UI_FONT = '700 {s}px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
@@ -129,7 +129,7 @@ export function createRenderer(screen) {
         const frac = 1 - info.hp / info.max;
         drawCracks(g, p.dig.x * TS - cx, p.dig.y * TS - cy, frac);
         if (info.hits >= TOO_HARD) label = { text: `Too hard: ${info.hits} hits`, col: '#ff8a7a' };
-        else if (info.hits >= 3 || TILES[info.tile].gate || TILES[info.tile].heart) label = { text: `${info.hits} hit${info.hits > 1 ? 's' : ''}`, col: '#fff4e2' };
+        else if (Math.ceil(info.max / Math.max(1e-9, w.s.power)) >= 3 || TILES[info.tile].gate || TILES[info.tile].heart) label = { text: `${info.hits} hit${info.hits > 1 ? 's' : ''}`, col: '#fff4e2' };
         if (TILES[info.tile].heart) label = { text: `The Heart: ${info.hits} hits`, col: '#ffc0d4' };
         if (label) { label.x = p.dig.x * TS + 8; label.y = p.dig.y * TS - 2; }
       }
