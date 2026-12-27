@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <title>Deepward — dig deep, bring the light back up</title>
+  <meta name="description" content="A pixel-art mining game. Dig into the mine below your village, craft gadgets, and get back up before your lamp runs dry.">
+  <meta name="theme-color" content="#0c0910">
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Tiny5&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/main.css?v=1">
+</head>
+<body>
+  <div id="app">
+    <canvas id="game"></canvas>
+
+    <div id="hud">
+      <div class="bar">
+        <div id="oil"><span class="ic">✹</span><div class="track"><div id="oil-fill"></div></div></div>
+        <div id="hearts"></div>
+        <button id="mute-btn" class="icon" aria-label="Sound on/off">♪</button>
+        <button id="menu-btn" class="icon" aria-label="Menu">≡</button>
+      </div>
+      <div class="bar small">
+        <div class="chip"><span class="ic">↧</span><b id="depth">0 m</b></div>
+        <div class="chip" id="ladders-box"><span class="ic">╫</span><b id="ladders">0</b></div>
+        <div class="chip" id="pack-box"><span class="ic">▣</span><b id="pack">0/5</b></div>
+        <div class="chip coin"><span class="ic">◉</span><b id="coins">0</b></div>
+      </div>
+      <div id="hint">Drag your thumb to move. Push into the ground to dig.<br>The old shaft is under the wooden tower →</div>
+      <button id="village-btn">Village</button>
+      <button id="giveup-btn">Give up dive</button>
+    </div>
+
+    <section id="title" class="panel">
+      <div class="card">
+        <h1>DEEPWARD</h1>
+        <p class="sub">Dig deep. Bring the light back up.</p>
+        <div id="title-btns"></div>
+        <p class="how">Your lamp burns while you're underground. Get back to the village before it goes out, or you'll faint and leave your pack behind.</p>
+      </div>
+    </section>
+
+    <section id="village" class="panel">
+      <div class="card sheet">
+        <h2>The village</h2>
+        <div id="village-body"></div>
+        <button id="village-close" class="big ghost">Back to the mine</button>
+      </div>
+    </section>
+
+    <section id="faint" class="panel">
+      <div class="card">
+        <h2>You fainted</h2>
+        <div id="faint-body"></div>
+        <button id="faint-wake" class="big">Wake up in the village</button>
+      </div>
+    </section>
+
+    <div id="toast"></div>
+  </div>
+
+  <script>
+    // Self-heal: if the game hasn't booted (stale mixed cache after an update), clear caches once and reload.
+    setTimeout(function () {
+      if (!document.body.classList.contains('booted') && !sessionStorage.getItem('dw_healed')) {
+        sessionStorage.setItem('dw_healed', '1');
+        var p = [];
+        if (navigator.serviceWorker) p.push(navigator.serviceWorker.getRegistrations().then(function (r) { r.forEach(function (x) { x.unregister(); }); }));
+        if (window.caches) p.push(caches.keys().then(function (k) { return Promise.all(k.map(function (n) { return caches.delete(n); })); }));
+        Promise.all(p).finally(function () { location.reload(); });
+      }
+    }, 4000);
+  </script>
+  <script type="module" src="js/main.js?v=1"></script>
+  <script>
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });
+    }
+  </script>
+  <!-- hub-stats visit counter -->
+  <script>(function(){try{var A="deepward",K="hubdev",d=localStorage.getItem(K);if(!d){d=(self.crypto&&crypto.randomUUID?crypto.randomUUID():Date.now()+"."+Math.random().toString(36).slice(2));localStorage.setItem(K,d);}var u="https://hub-stats.mathiasjob.workers.dev/hit",R=(function(){try{var x=document.referrer;if(!x)return"";x=new URL(x);var h=location.host;if(x.host!==h)return x.host;if(/\.github\.io$/.test(h)){var s=x.pathname.split("/")[1]||"",m=location.pathname.split("/")[1]||"";return s===m?"self":h+"/"+s;}return"self";}catch(e){return""}})(),b=JSON.stringify({app:A,d:d,r:R});if(navigator.sendBeacon){navigator.sendBeacon(u,b);}else{fetch(u,{method:"POST",body:b,keepalive:true,mode:"no-cors"});}}catch(e){}})();</script>
+</body>
+</html>
