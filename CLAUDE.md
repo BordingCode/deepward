@@ -18,6 +18,11 @@ Read `~/cc/gamedev-kb/INDEX.md` before changing game code.
 - **Skill tree** (data `TREE` in data.js, effects in `perks()` in world.js): Lamp / Pick / Pack / Rope. Tempered pick gates deeprock (62 m+).
 - **Text: system font, big, outlined** — he found the pixel font hard to read. Pixel font only for the title.
 
+## Difficulty (v3, 2026-12-27 — Mathias: "way too easy")
+90 s oil, reel 2 m/s, digs ×1.4 slower, falls hurt from 3 m (7 m = faint), 4 pack slots, tree prices ×1.6, more caves.
+Robot check (straight-down digger, 30 mines): reaches the 62 m deeprock wall at ~50 s with ~6 s slack; reckless faint rate 7/30.
+He wants REAL difficulty — don't soften without asking.
+
 ## Milestones
 1. ✅ Core loop (v2: rope, fresh mines, skill tree, readable text).
 2. Gadgets branch + crafting from specific ores (dynamite, flares, scanner, grappling hook).
