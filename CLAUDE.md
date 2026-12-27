@@ -1,6 +1,6 @@
 # Deepward — project notes
 
-Pixel-art side-view mining game (phone-first PWA). Full brief: `PROMPT.md`.
+Pixel-art side-view mining game (phone-first PWA). **Current brief: `PROMPT.md` (v4 rethink, 2026-12-27).** Old brief: `PROMPT-v1.md`.
 Read `~/cc/gamedev-kb/INDEX.md` before changing game code.
 
 - Vanilla ES modules, no build. `js/world.js` + `js/gen.js` are a pure sim (no DOM) — test with `node --test tests/`.
