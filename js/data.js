@@ -55,9 +55,9 @@ export const VEINS = [
 ];
 
 // Tuning
-export const OIL_DRAIN = 100 / 110;   // oil per second underground (100 oil = 110 s)
+export const OIL_DRAIN = 100 / 90;    // oil per second underground (100 oil = 90 s)
 export const OIL_BASE = 100;
-export const PACK_BASE = 4;
+export const PACK_BASE = 20;          // pieces of ore the pack holds
 export const HEARTS = 3;
 export const FALL_HURT = [3, 5, 7];    // fall of >= n tiles costs 1, 2, 3 hearts (boots add to these)
 export const GRAVITY = 34;            // tiles/s²
@@ -65,7 +65,8 @@ export const MAX_FALL = 16;           // tiles/s
 export const WALK_TIME = 0.13;
 export const CLIMB_DOWN_TIME = 0.17;
 export const HOP_TIME = 0.22;         // stepping up onto a 1-tile ledge
-export const REEL_BASE = 2;           // tiles per second the winch pulls you up
+export const RECALL_BASE = 1.5;        // seconds the teleport home charges, plus...
+export const RECALL_PER_M = 0.06;      // ...this much per metre of depth (60 m = 5.1 s)
 export const CREAK_TIME = 1.0;        // loose rock warns this long before it drops
 export const CHAIN_CREAK = 0.12;      // rock resting on a falling rock follows almost at once
 export const ROCK_HURT = [1, 2];      // hearts: a short drop / a drop of 3+ tiles
@@ -76,19 +77,20 @@ export const BRANCHES = [
   { id: 'lamp', name: 'Lamp', icon: '✹' },
   { id: 'pick', name: 'Pick', icon: '⛏' },
   { id: 'pack', name: 'Pack', icon: '▣' },
-  { id: 'rope', name: 'Rope', icon: '⥉' },
+  { id: 'gear', name: 'Gear', icon: '⛑' },
 ];
+// Upgrades are paid in ORE from the village store (whatever you brought home). One recipe per level.
 export const TREE = [
-  { id: 'tank',     branch: 'lamp', name: 'Bigger oil tank',    costs: [40, 95, 225, 480], desc: (l) => `+22 seconds of light (${110 + 22 * l}s now)` },
-  { id: 'bright',   branch: 'lamp', name: 'Polished reflector', costs: [70, 210], req: 'tank', desc: () => 'Your lamp lights a wider circle' },
-  { id: 'ember',    branch: 'lamp', name: 'Ember reserve',      costs: [145, 350], req: 'bright', desc: (l) => `When the oil runs out, the wick glows ${6 * Math.max(1, l)} more seconds` },
-  { id: 'sharp',    branch: 'pick', name: 'Sharper pick',       costs: [30, 80, 190, 415], desc: () => 'Dig 15% faster per level' },
-  { id: 'eye',      branch: 'pick', name: "Prospector's eye",   costs: [110], req: 'sharp', desc: () => 'Ore glints in the dark, even outside your light' },
-  { id: 'tempered', branch: 'pick', name: 'Tempered pick',      costs: [255], req: 'sharp', reqLevel: 2, desc: () => `Breaks deeprock (below ${62} m), where silver and gold sit` },
-  { id: 'slots',    branch: 'pack', name: 'More pockets',       costs: [50, 130, 290], desc: (l) => `+2 pack slots (${PACK_BASE + 2 * l} now)` },
-  { id: 'stack',    branch: 'pack', name: 'Ore sacks',          costs: [95, 255], req: 'slots', desc: (l) => `More ore per slot (${[5, 8, 12][l]} now)` },
-  { id: 'double',   branch: 'pack', name: 'Lucky strikes',      costs: [160, 385], req: 'stack', desc: () => '15% chance per level to get double ore' },
-  { id: 'winch',    branch: 'rope', name: 'Faster winch',       costs: [40, 110, 255], desc: () => 'Reel up faster, so the trip home burns less oil' },
-  { id: 'boots',    branch: 'rope', name: 'Sturdy boots',       costs: [65, 175], desc: () => 'Falls must be 1 m longer to hurt' },
-  { id: 'helmet',   branch: 'rope', name: 'Steel helmet',       costs: [110], req: 'boots', desc: () => 'Falling rocks hurt 1 heart less' },
+  { id: 'tank',     branch: 'lamp', name: 'Bigger oil tank',    costs: [{ coal: 6, copper: 2 }, { copper: 6, iron: 3 }, { iron: 6, silver: 3 }, { silver: 5, gold: 4 }], desc: (l) => `+18 seconds of light (${90 + 18 * l}s now)` },
+  { id: 'bright',   branch: 'lamp', name: 'Polished reflector', costs: [{ coal: 8, copper: 4 }, { iron: 5, silver: 3 }], req: 'tank', desc: () => 'Your lamp lights a wider circle' },
+  { id: 'ember',    branch: 'lamp', name: 'Ember reserve',      costs: [{ coal: 15, iron: 4 }, { silver: 4, gold: 4 }], req: 'bright', desc: (l) => `When the oil runs out, the wick glows ${6 * Math.max(1, l)} more seconds` },
+  { id: 'sharp',    branch: 'pick', name: 'Sharper pick',       costs: [{ coal: 5 }, { coal: 4, copper: 6 }, { copper: 4, iron: 6 }, { silver: 4, gold: 3 }], desc: () => 'Dig 15% faster per level' },
+  { id: 'eye',      branch: 'pick', name: "Prospector's eye",   costs: [{ copper: 8, iron: 2 }], req: 'sharp', desc: () => 'Ore glints in the dark, even outside your light' },
+  { id: 'tempered', branch: 'pick', name: 'Tempered pick',      costs: [{ iron: 10, silver: 3 }], req: 'sharp', reqLevel: 2, desc: () => `Breaks deeprock (below ${62} m), where the gold sits` },
+  { id: 'slots',    branch: 'pack', name: 'More pockets',       costs: [{ coal: 8, copper: 3 }, { copper: 6, iron: 4 }, { iron: 6, silver: 4 }], desc: (l) => `Carry 5 more ore (${PACK_BASE + 5 * l} now)` },
+  { id: 'stack',    branch: 'pack', name: 'Ore sacks',          costs: [{ copper: 6, iron: 6 }, { silver: 5, gold: 3 }], req: 'slots', desc: () => 'Carry 10 more ore per level' },
+  { id: 'double',   branch: 'pack', name: 'Lucky strikes',      costs: [{ iron: 6, silver: 4 }, { silver: 4, gold: 6 }], req: 'stack', desc: () => '15% chance per level to get double ore' },
+  { id: 'beacon',   branch: 'gear', name: 'Tuned beacon',       costs: [{ coal: 4, copper: 5 }, { copper: 4, iron: 5 }, { silver: 4, gold: 2 }], desc: () => 'The teleport home charges 25% faster per level' },
+  { id: 'boots',    branch: 'gear', name: 'Sturdy boots',       costs: [{ coal: 6, copper: 3 }, { iron: 5 }], desc: () => 'Falls must be 1 m longer to hurt' },
+  { id: 'helmet',   branch: 'gear', name: 'Steel helmet',       costs: [{ copper: 4, iron: 6 }], req: 'boots', desc: () => 'Falling rocks hurt 1 heart less' },
 ];

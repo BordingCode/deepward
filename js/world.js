@@ -1,29 +1,30 @@
 // Deepward simulation. Pure: no DOM, no canvas. main.js drives it and reads w.events.
 //
 // Two layers of state:
-//   meta — survives between runs: coins, skill tree levels, lifetime stats.
+//   meta — survives between runs: the ore store, skill tree levels, lifetime stats.
 //   run  — one dive into a freshly generated mine (the `w` passed around here, with w.meta).
 //
 // v4 core: gravity. Loose rock creaks, then falls when its support is dug away. You stand
-// only on solid ground (no wall-clinging). Going up = step onto a 1-tile ledge, or HOLD the
-// rope: it winches you along your real tunnel, and a rockfall can block it.
+// only on solid ground (no wall-clinging). Going up = step onto a 1-tile ledge. Going home =
+// the Return button: you stand still while the teleport charges (longer the deeper you are),
+// then you're back on the surface. The lamp keeps burning while it charges.
 import {
   T, TILES, ORES, W, H, GROUND, SHAFT_X, DEEP_DEPTH, OIL_DRAIN, OIL_BASE, PACK_BASE, HEARTS,
-  FALL_HURT, GRAVITY, MAX_FALL, WALK_TIME, CLIMB_DOWN_TIME, HOP_TIME, REEL_BASE, TREE,
+  FALL_HURT, GRAVITY, MAX_FALL, WALK_TIME, CLIMB_DOWN_TIME, HOP_TIME, RECALL_BASE, RECALL_PER_M, TREE,
   CREAK_TIME, CHAIN_CREAK, ROCK_HURT,
-} from './data.js?v=4';
-import { generate } from './gen.js?v=4';
-import { RNG } from './rng.js?v=4';
+} from './data.js?v=5';
+import { generate } from './gen.js?v=5';
+import { RNG } from './rng.js?v=5';
 
-export const SAVE_VERSION = 3;
+export const SAVE_VERSION = 4;
 const DIRS = { left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1] };
 
 // ---------- meta + skill tree ----------
 export function createMeta() {
   return {
-    coins: 0,
+    ore: Object.fromEntries(Object.keys(ORES).map((k) => [k, 0])), // the village store
     tree: {},                                   // node id -> level
-    stats: { runs: 0, deepest: 0, earned: 0, faints: 0, oreLost: 0 },
+    stats: { runs: 0, deepest: 0, mined: 0, faints: 0, oreLost: 0 },
   };
 }
 export const lvl = (meta, id) => meta.tree[id] | 0;
@@ -34,12 +35,13 @@ export function nodeState(meta, id) {
   const cost = n.costs[l];
   if (cost === undefined) return { state: 'max', level: l };
   if (n.req && lvl(meta, n.req) < (n.reqLevel || 1)) return { state: 'locked', level: l, cost, needs: nodeDef(n.req).name, needsLevel: n.reqLevel || 1 };
-  return { state: meta.coins >= cost ? 'buy' : 'poor', level: l, cost };
+  return { state: canAfford(meta, cost) ? 'buy' : 'poor', level: l, cost };
 }
+export const canAfford = (meta, cost) => Object.entries(cost).every(([k, n]) => (meta.ore[k] | 0) >= n);
 export function buyNode(meta, id) {
   const s = nodeState(meta, id);
   if (s.state !== 'buy') return false;
-  meta.coins -= s.cost;
+  for (const [k, n] of Object.entries(s.cost)) meta.ore[k] -= n;
   meta.tree[id] = s.level + 1;
   return true;
 }
@@ -53,10 +55,9 @@ export function perks(meta) {
     digMul: 1 - 0.15 * lvl(meta, 'sharp'),
     eye: lvl(meta, 'eye') > 0,
     pickTier: lvl(meta, 'tempered'),
-    packMax: PACK_BASE + 2 * lvl(meta, 'slots'),
-    stack: [5, 8, 12][lvl(meta, 'stack')],
+    packMax: PACK_BASE + 5 * lvl(meta, 'slots') + 10 * lvl(meta, 'stack'), // pieces of ore
     double: 0.15 * lvl(meta, 'double'),
-    reel: REEL_BASE + 1 * lvl(meta, 'winch'),
+    recallMul: 1 - 0.25 * lvl(meta, 'beacon'),
     fallBonus: lvl(meta, 'boots'),
     helmet: lvl(meta, 'helmet'),
   };
@@ -73,10 +74,10 @@ export function createRun(meta, seed = (Date.now() ^ (Math.random() * 1e9)) >>> 
       x: SHAFT_X, y: GROUND - 1, rx: SHAFT_X, ry: GROUND - 1,
       state: 'idle', t: 0, dur: 0, fx: 0, fy: 0, vy: 0, fallFrom: 0, facing: 1, dig: null,
       hearts: HEARTS, maxHearts: HEARTS, oil: pk.maxOil, maxOil: pk.maxOil, ember: pk.ember,
-      underground: false, warned: 0, deepest: 0, reel: null, hang: false,
+      underground: false, warned: 0, deepest: 0, recall: 0, recallDur: 0,
     },
     pack: { max: pk.packMax, slots: [] },
-    rope: { path: [], dist: 0, needed: 0, t: 0, blocked: false },
+    home: { time: 0, needed: 0 },   // how long the teleport home takes from here, and the oil it burns
     checks: [],          // tiles to test for "lost its support" ([idx, chain])
     creaks: new Map(),   // idx -> seconds left before the rock drops
     rocks: [],           // falling rocks: { x, y, fy, vy, tile, from }
@@ -118,21 +119,19 @@ function nag(w, type, data, gap = 1.2) {
   emit(w, type, data);
 }
 
+// The pack holds packMax pieces of ore in total, any mix. (slots = one group per ore type, for display.)
 export function addOre(w, ore) {
-  const st = w.perks.stack;
-  const slot = w.pack.slots.find((s) => s.ore === ore && s.n < st);
-  if (slot) { slot.n++; return true; }
-  if (w.pack.slots.length < w.pack.max) { w.pack.slots.push({ ore, n: 1 }); return true; }
-  return false;
+  if (packCount(w.pack.slots) >= w.pack.max) return false;
+  const slot = w.pack.slots.find((s) => s.ore === ore);
+  if (slot) slot.n++; else w.pack.slots.push({ ore, n: 1 });
+  return true;
 }
-export function packFull(w) {
-  return w.pack.slots.length >= w.pack.max && w.pack.slots.every((s) => s.n >= w.perks.stack);
-}
+export function packFull(w) { return packCount(w.pack.slots) >= w.pack.max; }
 function addOil(w, amt) {
   const p = w.player;
   const before = p.oil;
   p.oil = Math.min(p.maxOil, p.oil + amt);
-  if (p.oil - w.rope.needed > 20) p.warned = 0; // warnings can fire again later
+  if (p.oil - w.home.needed > 20) p.warned = 0; // warnings can fire again later
   return p.oil - before;
 }
 
@@ -166,7 +165,6 @@ function updateCreaks(w, dt) {
     w.rocks.push({ x, y, fy: y, vy: 1, tile, from: y });
     w.checks.push([idx(x, y - 1), true]); // the rock on top follows almost at once
     emit(w, 'rock_drop', { x, y, tile });
-    w.rope.t = 0;
   }
 }
 
@@ -196,115 +194,33 @@ function updateRocks(w, dt) {
       w.tiles[idx(r.x, r.y)] = r.tile;   // it comes to rest and fills the gap (a lantern there is buried)
       w.rocks.splice(k, 1);
       emit(w, 'rock_land', { x: r.x, y: r.y, dist: r.y - r.from, tile: r.tile });
-      w.rope.t = 0;
     }
   }
 }
 
-// ---------- the rope: shortest open path from the miner up to the surface ----------
-export function ropePath(w, sx, sy) {
-  if (sy < GROUND) return [[sx, sy]];
-  const prev = new Int32Array(W * H).fill(-1);
-  const start = idx(sx, sy);
-  prev[start] = start;
-  const q = [start];
-  for (let qi = 0; qi < q.length; qi++) {
-    const c = q[qi], cx = c % W, cy = (c / W) | 0;
-    if (cy < GROUND) { // reached open sky: walk back
-      const path = [];
-      for (let k = c; ; k = prev[k]) { path.push([k % W, (k / W) | 0]); if (k === start) break; }
-      return path.reverse(); // miner -> surface
-    }
-    for (const [dx, dy] of [[0, -1], [-1, 0], [1, 0], [0, 1]]) {
-      const nx = cx + dx, ny = cy + dy;
-      if (nx < 0 || nx >= W || ny < 0 || ny >= H) continue;
-      const n = idx(nx, ny);
-      if (prev[n] !== -1 || TILES[w.tiles[n]].solid) continue;
-      prev[n] = c; q.push(n);
-    }
-  }
-  return null;
+// ---------- going home: the teleport ----------
+export function recallTime(w, y = w.player.y) {
+  return (RECALL_BASE + RECALL_PER_M * depthOf(y)) * w.perks.recallMul;
 }
-// When the way home is blocked: the path to the highest open tile you can reach (the rock face).
-export function ropeReach(w, sx, sy) {
-  const prev = new Int32Array(W * H).fill(-1);
-  const start = idx(sx, sy);
-  prev[start] = start;
-  const q = [start];
-  let best = start;
-  for (let qi = 0; qi < q.length; qi++) {
-    const c = q[qi], cy = (c / W) | 0, cx = c % W;
-    if (cy < ((best / W) | 0)) best = c;
-    for (const [dx, dy] of [[0, -1], [-1, 0], [1, 0], [0, 1]]) {
-      const nx = cx + dx, ny = cy + dy;
-      if (nx < 0 || nx >= W || ny < 0 || ny >= H) continue;
-      const n = idx(nx, ny);
-      if (prev[n] !== -1 || TILES[w.tiles[n]].solid) continue;
-      prev[n] = c; q.push(n);
-    }
-  }
-  const path = [];
-  for (let k = best; ; k = prev[k]) { path.push([k % W, (k / W) | 0]); if (k === start) break; }
-  return path.reverse();
+function updateHome(w) {
+  w.home.time = recallTime(w);
+  w.home.needed = w.home.time * OIL_DRAIN * 1.1 + 1; // with a little safety margin
 }
-
-function updateRope(w) {
+// Tap Return: start charging (you can't move or dig meanwhile). Tap again to cancel.
+export function toggleRecall(w) {
   const p = w.player;
-  const path = ropePath(w, p.x, p.y);
-  const wasBlocked = w.rope.blocked;
-  w.rope.path = path || [];
-  w.rope.blocked = !path;
-  w.rope.dist = path ? path.length - 1 : Infinity;
-  // oil the trip home will burn, with a little safety margin
-  w.rope.needed = path ? (w.rope.dist / w.perks.reel) * OIL_DRAIN * 1.1 + 1 : Infinity;
-  if (w.rope.blocked && !wasBlocked && p.underground) emit(w, 'rope_blocked');
-  if (!w.rope.blocked && wasBlocked && p.underground) emit(w, 'rope_clear');
-}
-
-function startReel(w) {
-  const p = w.player;
-  updateRope(w);
-  // blocked: the rope still pulls you up as far as the open tunnel goes, to the rock face
-  const path = w.rope.blocked ? ropeReach(w, p.x, p.y) : w.rope.path;
-  if (path.length < 2) { if (w.rope.blocked) nag(w, 'rope_end', {}, 1.5); return false; }
-  p.state = 'reel'; p.dig = null; p.hang = false;
-  p.reel = { path, i: 0, t: 0 };
-  emit(w, 'reel');
+  if (w.done || !p.underground) return false;
+  if (p.state === 'recall') { p.state = 'idle'; p.recall = 0; emit(w, 'recall_cancel'); return true; }
+  if (p.state === 'fall') { nag(w, 'recall_falling'); return false; }
+  if (p.state === 'move') { p.rx = p.x; p.ry = p.y; }
+  p.state = 'recall'; p.dig = null; p.recall = 0; p.recallDur = recallTime(w);
+  emit(w, 'recall_start', { time: p.recallDur });
   return true;
 }
 
-// Reel one tile along the rope; at each tile the route is re-checked (rocks may have fallen).
-function stepReel(w, dt, held) {
-  const p = w.player, r = p.reel;
-  const a = r.path[r.i], b = r.path[r.i + 1];
-  r.t += dt * w.perks.reel;
-  const k = Math.min(1, r.t);
-  p.rx = a[0] + (b[0] - a[0]) * k; p.ry = a[1] + (b[1] - a[1]) * k;
-  if (b[0] !== a[0]) p.facing = b[0] > a[0] ? 1 : -1;
-  if (k < 1) return;
-  if (isSolid(w, b[0], b[1])) { // a rock landed right in front of us: stop where we were
-    p.x = a[0]; p.y = a[1]; p.rx = p.x; p.ry = p.y; hangOrStand(w); updateRope(w); return;
-  }
-  p.x = b[0]; p.y = b[1]; p.rx = p.x; p.ry = p.y;
-  enterTile(w);
-  if (p.y < GROUND) { arriveHome(w); return; }
-  if (!held) { hangOrStand(w); updateRope(w); return; }
-  const path = ropePath(w, p.x, p.y) || ropeReach(w, p.x, p.y);
-  if (path.length < 2) { hangOrStand(w); updateRope(w); emit(w, 'rope_end'); return; }
-  p.reel = { path, i: 0, t: r.t - 1 };
-}
-
-function hangOrStand(w) {
-  const p = w.player;
-  p.reel = null;
-  p.state = 'idle';
-  p.hang = !supported(w, p.x, p.y);
-  if (p.hang) emit(w, 'hang');
-}
-
 // ---------- the step ----------
-// dir: 'left'|'right'|'up'|'down'|null — reel: is the Reel button held?
-export function step(w, dt, dir, reel = false) {
+// dir: 'left'|'right'|'up'|'down'|null
+export function step(w, dt, dir) {
   if (w.done) return;
   w.time += dt;
   const p = w.player;
@@ -315,15 +231,13 @@ export function step(w, dt, dir, reel = false) {
   if (w.done) return;
 
   // lamp oil burns underground
-  const below = p.y >= GROUND || p.state === 'reel';
-  if (below) {
+  if (p.y >= GROUND) {
     if (!p.underground) { p.underground = true; emit(w, 'descend'); }
-    w.rope.t -= dt;
-    if (w.rope.t <= 0 && p.state !== 'reel') { w.rope.t = 0.2; updateRope(w); }
+    updateHome(w);
     if (p.oil > 0) {
       p.oil = Math.max(0, p.oil - OIL_DRAIN * dt);
-      const margin = p.oil - w.rope.needed; // oil left after the trip home
-      if (p.state !== 'reel' && !w.rope.blocked) {
+      const margin = p.oil - w.home.needed; // oil left after the teleport
+      if (p.state !== 'recall') {
         if (margin < 20 && p.warned < 1) { p.warned = 1; emit(w, 'go_soon'); }
         if (margin < 0 && p.warned < 2) { p.warned = 2; emit(w, 'must_go'); }
       }
@@ -337,17 +251,18 @@ export function step(w, dt, dir, reel = false) {
     return;
   }
 
-  // the rope: hold to be winched up, let go to stop
-  if (reel && p.underground && (p.state === 'idle' || p.state === 'dig')) { if (startReel(w)) return; }
-
   switch (p.state) {
-    case 'reel': stepReel(w, dt, reel); break;
+    case 'recall': {
+      p.recall += dt;
+      if (p.recall >= p.recallDur) teleportHome(w);
+      break;
+    }
     case 'move': {
       p.t += dt;
       const k = Math.min(1, p.t / p.dur);
       p.rx = p.fx + (p.x - p.fx) * k;
       p.ry = p.fy + (p.y - p.fy) * k;
-      if (k >= 1) { p.state = 'idle'; p.rx = p.x; p.ry = p.y; if (p.moveKind === 'rope') p.hang = !supported(w, p.x, p.y); enterTile(w); }
+      if (k >= 1) { p.state = 'idle'; p.rx = p.x; p.ry = p.y; enterTile(w); }
       break;
     }
     case 'dig': {
@@ -372,7 +287,7 @@ export function step(w, dt, dir, reel = false) {
     }
     case 'idle':
     default: {
-      if (!p.hang && !supported(w, p.x, p.y)) { startFall(w); break; }
+      if (!supported(w, p.x, p.y)) { startFall(w); break; }
       if (dir) act(w, dir);
     }
   }
@@ -380,7 +295,7 @@ export function step(w, dt, dir, reel = false) {
 
 function startFall(w) {
   const p = w.player;
-  p.state = 'fall'; p.hang = false; p.vy = 3; p.fallFrom = p.y; p.ry = p.y; p.rx = p.x;
+  p.state = 'fall'; p.vy = 3; p.fallFrom = p.y; p.ry = p.y; p.rx = p.x;
 }
 
 function land(w) {
@@ -396,7 +311,6 @@ function land(w) {
 
 function beginMove(w, nx, ny, dur, kind = 'walk') {
   const p = w.player;
-  p.hang = false;
   p.fx = p.x; p.fy = p.y; p.x = nx; p.y = ny; p.t = 0; p.dur = dur; p.state = 'move'; p.moveKind = kind;
 }
 
@@ -415,21 +329,19 @@ function act(w, dir) {
   if (dir === 'up') {
     if (isSolid(w, tx, ty)) { tryDig(w, tx, ty, dir); return; }
     if (p.y < GROUND && !p.underground) return; // open sky
-    if (p.hang) { beginMove(w, p.x, p.y - 1, 0.7, 'rope'); return; } // pull yourself up the rope (slower than the winch)
     for (const side of [p.facing, -p.facing]) {
-      if (canHop(w, side) && !p.hang) { p.facing = side; beginMove(w, p.x + side, p.y - 1, HOP_TIME, 'hop'); emit(w, 'hop'); return; }
+      if (canHop(w, side)) { p.facing = side; beginMove(w, p.x + side, p.y - 1, HOP_TIME, 'hop'); emit(w, 'hop'); return; }
     }
     nag(w, 'no_climb');
     return;
   }
   if (dir === 'down') {
     if (isSolid(w, tx, ty)) { tryDig(w, tx, ty, dir); return; }
-    if (p.hang) { p.hang = false; startFall(w); return; } // let go of the rope
     beginMove(w, tx, ty, CLIMB_DOWN_TIME, 'down');
     return;
   }
   // sideways: step up a 1-tile ledge, else dig the wall, else walk
-  if (!p.hang && canHop(w, dx)) { beginMove(w, tx, p.y - 1, HOP_TIME, 'hop'); emit(w, 'hop'); return; }
+  if (canHop(w, dx)) { beginMove(w, tx, p.y - 1, HOP_TIME, 'hop'); emit(w, 'hop'); return; }
   if (isSolid(w, tx, ty)) { tryDig(w, tx, ty, dir); return; }
   beginMove(w, tx, ty, WALK_TIME);
 }
@@ -461,7 +373,6 @@ function finishDig(w) {
   emit(w, 'dug', { x: d.x, y: d.y, tile: d.tile, ore, kept, n, oil });
   if (ore && !kept) nag(w, 'pack_full', {}, 2);
   p.state = 'idle'; p.dig = null;
-  w.rope.t = 0; // refresh the rope next step
 }
 
 function enterTile(w) {
@@ -476,13 +387,21 @@ function enterTile(w) {
 }
 
 // ---------- ending a run ----------
+function teleportHome(w) {
+  const p = w.player;
+  const from = { x: p.x, y: p.y };
+  p.x = p.rx = SHAFT_X; p.y = p.ry = GROUND - 1; p.facing = 1;
+  emit(w, 'teleport', from);
+  arriveHome(w);
+}
+
 function arriveHome(w) {
   const p = w.player, m = w.meta;
-  p.state = 'home'; p.underground = false; p.hang = false; p.reel = null;
+  p.state = 'home'; p.underground = false; p.recall = 0;
   const value = packValue(w.pack.slots), count = packCount(w.pack.slots);
   const haul = w.pack.slots.map((s) => ({ ...s }));
-  m.coins += value;
-  m.stats.runs++; m.stats.earned += value;
+  for (const s of haul) m.ore[s.ore] = (m.ore[s.ore] | 0) + s.n; // into the village store
+  m.stats.runs++; m.stats.mined += count;
   if (p.deepest > m.stats.deepest) m.stats.deepest = p.deepest;
   w.pack.slots = [];
   w.done = { kind: 'home', value, count, haul, depth: p.deepest, oilLeft: p.oil / p.maxOil };
@@ -491,13 +410,13 @@ function arriveHome(w) {
 
 export function faint(w, reason, extra = {}) {
   const p = w.player, m = w.meta;
-  p.state = 'fainted'; p.dig = null; p.reel = null;
+  p.state = 'fainted'; p.dig = null; p.recall = 0;
   const value = packValue(w.pack.slots), count = packCount(w.pack.slots);
   m.stats.runs++; m.stats.faints++; m.stats.oreLost += count;
   if (p.deepest > m.stats.deepest) m.stats.deepest = p.deepest;
   w.done = {
     kind: 'faint', reason, value, count, depth: depthOf(p.y), deepest: p.deepest,
-    blocked: w.rope.blocked, ...extra,
+    ...extra,
   };
   w.pack.slots = [];
   emit(w, 'faint', w.done);
@@ -523,7 +442,7 @@ export function serialize(meta, w) {
     }
     run = {
       seed: w.seed, tiles: toB64(tiles), pack: w.pack.slots, dug: w.dug,
-      player: { x: p.x, y: p.y, hearts: p.hearts, oil: p.oil, ember: p.ember, facing: p.facing, underground: p.underground, warned: p.warned, deepest: p.deepest, hang: p.hang || p.state === 'reel' },
+      player: { x: p.x, y: p.y, hearts: p.hearts, oil: p.oil, ember: p.ember, facing: p.facing, underground: p.underground, warned: p.warned, deepest: p.deepest },
     };
   }
   return { v: SAVE_VERSION, meta, run };
@@ -533,6 +452,7 @@ export function deserialize(data) {
   if (!data || data.v !== SAVE_VERSION) return null;
   const meta = Object.assign(createMeta(), data.meta);
   meta.stats = Object.assign(createMeta().stats, data.meta && data.meta.stats);
+  meta.ore = Object.assign(createMeta().ore, data.meta && data.meta.ore);
   let w = null;
   if (data.run) {
     const r = data.run;
@@ -547,7 +467,6 @@ export function deserialize(data) {
     if (typeof sp.ember === 'number') p.ember = sp.ember;
     p.facing = sp.facing || 1;
     p.underground = !!sp.underground; p.warned = sp.warned | 0; p.deepest = sp.deepest | 0;
-    p.hang = !!sp.hang;
     if (p.oil <= 0 && p.ember <= 0) p.oil = 1; // never resume straight into a faint
     // any loose rock left hanging gets its warning again
     for (let i = 0; i < w.tiles.length; i++) if (TILES[w.tiles[i]].loose) w.checks.push([i, false]);

@@ -1,19 +1,20 @@
 // Headless tests for the Deepward simulation. Run: node --test tests/
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { T, W, GROUND, SHAFT_X, OIL_DRAIN, DEEP_DEPTH, REEL_BASE, CREAK_TIME } from '../js/data.js';
+import { T, W, GROUND, SHAFT_X, OIL_DRAIN, DEEP_DEPTH, RECALL_BASE, RECALL_PER_M, CREAK_TIME, PACK_BASE } from '../js/data.js';
 import {
-  createMeta, createRun, step, tileAt, idx, serialize, deserialize, ropePath,
+  createMeta, createRun, step, tileAt, idx, serialize, deserialize, toggleRecall, recallTime,
   buyNode, nodeState, perks, packCount, supported,
 } from '../js/world.js';
 
 const DT = 1 / 60;
-function run(w, dir, secs, reel = false) {
+function run(w, dir, secs) {
   const evs = [];
-  for (let i = 0; i < Math.round(secs / DT); i++) { step(w, DT, dir, reel); evs.push(...w.events); w.events.length = 0; }
+  for (let i = 0; i < Math.round(secs / DT); i++) { step(w, DT, dir); evs.push(...w.events); w.events.length = 0; }
   return evs;
 }
-const reelFor = (w, secs) => run(w, null, secs, true);
+// tap Return home, then wait
+function goHome(w, secs) { toggleRecall(w); return run(w, null, secs); }
 function fill(w, x0, y0, x1, y1, t) {
   for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) w.tiles[idx(x, y)] = t;
 }
@@ -85,13 +86,15 @@ test('sturdy boots make falls hurt less', () => {
 
 test('ore goes into the pack; a full pack crumbles the ore', () => {
   const w = fresh();
-  w.pack.max = 1;
+  w.pack.max = 5; // pieces of ore, any mix
   fill(w, 2, 40, 20, 44, T.STONE);
   w.tiles[idx(3, 42)] = T.AIR;
-  fill(w, 4, 42, 10, 42, T.COAL);
+  fill(w, 4, 42, 6, 42, T.COPPER);
+  fill(w, 7, 42, 12, 42, T.COAL);
   place(w, 3, 42);
-  const evs = run(w, 'right', 8);
-  assert.deepEqual(w.pack.slots, [{ ore: 'coal', n: 5 }]);
+  const evs = run(w, 'right', 9);
+  assert.deepEqual(w.pack.slots, [{ ore: 'copper', n: 3 }, { ore: 'coal', n: 2 }]);
+  assert.equal(packCount(w.pack.slots), 5);
   assert.ok(evs.some((e) => e.type === 'pack_full'));
 });
 
@@ -109,52 +112,61 @@ test('deeprock needs the Tempered pick', () => {
   assert.equal(tileAt(w, 6, y), T.AIR);
 });
 
-test('the rope finds the way up through your tunnels', () => {
+test('Return home: the teleport charges (longer when deeper), then you are home and the ore is stored', () => {
   const w = fresh();
-  tunnel(w, 10, GROUND + 12);
-  fill(w, 10, GROUND + 12, 16, GROUND + 12, T.AIR); // side passage
-  const path = ropePath(w, 16, GROUND + 12);
-  assert.equal(path.length - 1, 6 + 13, '6 sideways + 13 up to the sky');
-  assert.deepEqual(path[0], [16, GROUND + 12]);
-  assert.ok(path[path.length - 1][1] < GROUND);
-});
-
-test('reeling up brings you home and banks the haul', () => {
-  const w = fresh();
-  tunnel(w, 10, GROUND + 15);
-  place(w, 10, GROUND + 15);
-  w.pack.slots = [{ ore: 'iron', n: 3 }];
+  tunnel(w, 10, GROUND + 20);
+  place(w, 10, GROUND + 20);
+  w.pack.slots = [{ ore: 'iron', n: 3 }, { ore: 'coal', n: 2 }];
   run(w, null, 0.3);
-  const evs = reelFor(w, 12);
+  const t = recallTime(w);
+  assert.ok(Math.abs(t - (RECALL_BASE + RECALL_PER_M * 21)) < 1e-9, `t=${t}`);
+  let evs = goHome(w, t - 0.2);
+  assert.ok(!w.done, 'still charging');
+  assert.equal(w.player.y, GROUND + 20);
+  evs = run(w, 'left', 0.4); // can't walk away while charging
   const home = evs.find((e) => e.type === 'home');
   assert.ok(home, 'arrived');
-  assert.equal(home.value, 36);
-  assert.equal(w.meta.coins, 36);
+  assert.ok(evs.some((e) => e.type === 'teleport'));
+  assert.equal(home.count, 5);
+  assert.equal(w.meta.ore.iron, 3);
+  assert.equal(w.meta.ore.coal, 2);
   assert.equal(w.meta.stats.runs, 1);
 });
 
-test('the oil bar knows what the trip home costs, and warns you in time', () => {
+test('tap again to cancel the teleport', () => {
+  const w = fresh();
+  tunnel(w, 10, GROUND + 20);
+  place(w, 10, GROUND + 20);
+  run(w, null, 0.3);
+  goHome(w, 0.5);
+  toggleRecall(w);
+  assert.equal(w.player.state, 'idle');
+  run(w, null, 5);
+  assert.ok(!w.done);
+});
+
+test('the oil bar knows what the teleport costs, and warns you in time', () => {
   const w = fresh();
   tunnel(w, 10, GROUND + 30);
   place(w, 10, GROUND + 30);
   run(w, null, 0.5);
-  const expect = (31 / REEL_BASE) * OIL_DRAIN * 1.1 + 1;
-  assert.ok(Math.abs(w.rope.needed - expect) < 0.5, `needed ${w.rope.needed}`);
-  w.player.oil = w.rope.needed + 19;
+  const expect = (RECALL_BASE + RECALL_PER_M * 31) * OIL_DRAIN * 1.1 + 1;
+  assert.ok(Math.abs(w.home.needed - expect) < 0.01, `needed ${w.home.needed}`);
+  w.player.oil = w.home.needed + 19;
   let evs = run(w, null, 0.3);
   assert.ok(evs.some((e) => e.type === 'go_soon'));
-  w.player.oil = w.rope.needed - 0.5;
+  w.player.oil = w.home.needed - 0.5;
   evs = run(w, null, 0.3);
   assert.ok(evs.some((e) => e.type === 'must_go'));
 });
 
-test('reeling with enough oil gets you home; too little and you faint on the rope', () => {
+test('enough oil at the marker gets you home; too little and you faint while it charges', () => {
   const w = fresh();
   tunnel(w, 10, GROUND + 30);
   place(w, 10, GROUND + 30);
   run(w, null, 0.3);
-  w.player.oil = w.rope.needed;
-  let evs = reelFor(w, 25);
+  w.player.oil = w.home.needed;
+  let evs = goHome(w, 10);
   assert.ok(evs.some((e) => e.type === 'home'), 'exactly the marker is enough');
 
   const w2 = fresh();
@@ -162,12 +174,25 @@ test('reeling with enough oil gets you home; too little and you faint on the rop
   place(w2, 10, GROUND + 30);
   w2.pack.slots = [{ ore: 'gold', n: 2 }];
   run(w2, null, 0.3);
-  w2.player.oil = 3;
-  evs = reelFor(w2, 25);
+  w2.player.oil = 1;
+  evs = goHome(w2, 10);
   const f = evs.find((e) => e.type === 'faint');
-  assert.ok(f, 'fainted on the way');
+  assert.ok(f, 'fainted while charging');
   assert.equal(f.count, 2);
-  assert.equal(w2.meta.coins, 0, 'the whole pack is lost');
+  assert.equal(w2.meta.ore.gold, 0, 'the whole pack is lost');
+});
+
+test('falling rock still hits you while the teleport charges', () => {
+  const w = fresh();
+  tunnel(w, 10, GROUND + 20);
+  w.tiles[idx(10, GROUND + 18)] = T.BOULDER;
+  w.tiles[idx(10, GROUND + 17)] = T.STONE;
+  place(w, 10, GROUND + 20);
+  run(w, null, 0.3);
+  toggleRecall(w);
+  w.checks.push([idx(10, GROUND + 18), false]);
+  const evs = run(w, null, 1.6);
+  assert.ok(evs.some((e) => e.type === 'rock_hit'));
 });
 
 test('ember reserve: a few seconds of glow after the oil is gone', () => {
@@ -183,14 +208,14 @@ test('ember reserve: a few seconds of glow after the oil is gone', () => {
   assert.equal(w.done.kind, 'faint');
 });
 
-test('skill tree: costs, requirements and effects', () => {
+test('skill tree: paid in ore from the store, with requirements and effects', () => {
   const m = createMeta();
   assert.equal(nodeState(m, 'bright').state, 'locked');
   assert.equal(nodeState(m, 'tank').state, 'poor');
-  m.coins = 100;
-  assert.ok(buyNode(m, 'tank'));
-  assert.equal(m.coins, 60);
-  assert.equal(nodeState(m, 'bright').state, 'poor', 'unlocked, but 70 > 60 coins');
+  Object.assign(m.ore, { coal: 10, copper: 3 });
+  assert.ok(buyNode(m, 'tank')); // 6 coal + 2 copper
+  assert.deepEqual([m.ore.coal, m.ore.copper], [4, 1]);
+  assert.equal(nodeState(m, 'bright').state, 'poor', 'unlocked, but needs 8 coal + 4 copper');
   assert.equal(perks(m).maxOil, 120);
   assert.equal(nodeState(m, 'tempered').state, 'locked', 'needs Sharper pick II');
   m.tree.sharp = 2;
@@ -200,37 +225,38 @@ test('skill tree: costs, requirements and effects', () => {
   assert.ok(!buyNode(m, 'tank'));
   m.tree.stack = 1; m.tree.slots = 1; m.tree.helmet = 1;
   const w = createRun(m, 1);
-  assert.equal(w.pack.max, 6);
-  assert.equal(w.perks.stack, 8);
+  assert.equal(w.pack.max, PACK_BASE + 5 + 10);
   assert.equal(w.perks.helmet, 1);
+  m.tree.beacon = 2;
+  assert.equal(perks(m).recallMul, 0.5);
 });
 
-test('save mid-run and load: same mine, same pack, same coins', () => {
-  const m = createMeta(); m.coins = 55; m.tree.slots = 1;
+test('save mid-run and load: same mine, same pack, same store', () => {
+  const m = createMeta(); m.ore.iron = 55; m.tree.slots = 1;
   const w = createRun(m, 77);
   w.tiles[idx(10, 30)] = T.AIR;
   w.pack.slots = [{ ore: 'coal', n: 1 }];
   place(w, 10, 30);
   const json = JSON.parse(JSON.stringify(serialize(m, w)));
   const back = deserialize(json);
-  assert.equal(back.meta.coins, 55);
+  assert.equal(back.meta.ore.iron, 55);
   assert.deepEqual(back.run.tiles, w.tiles);
   assert.deepEqual(back.run.pack.slots, w.pack.slots);
-  assert.equal(back.run.pack.max, 6);
+  assert.equal(back.run.pack.max, PACK_BASE + 5);
   assert.equal(back.run.player.y, 30);
-  assert.equal(deserialize({ v: 2 }), null, 'old saves are not loaded');
+  assert.equal(deserialize({ v: 3 }), null, 'old saves are not loaded');
   // between runs: no run in the save
   w.done = { kind: 'home' };
   assert.equal(serialize(m, w).run, null);
 });
 
-test('a real dive from the surface: dig down to 15 m, then reel home', () => {
+test('a real dive from the surface: dig down to 15 m, then teleport home', () => {
   const w = fresh(2024);
   for (let i = 0; i < 400 && w.player.y < GROUND + 14; i++) run(w, 'down', 0.1);
   assert.ok(w.player.y >= GROUND + 14, `got to y=${w.player.y}`);
   assert.ok(w.player.oil < w.player.maxOil);
   const got = packCount(w.pack.slots);
-  reelFor(w, 12);
+  goHome(w, 6);
   assert.equal(w.done && w.done.kind, 'home');
   assert.equal(w.done.count, got);
 });
@@ -324,44 +350,7 @@ test('step up a 1-tile ledge, but not a 2-tile wall', () => {
   assert.equal(w2.player.y, GROUND + 20);
 });
 
-test('hold the rope to rise along your tunnel; let go and you hang there', () => {
-  const w = fresh();
-  tunnel(w, 10, GROUND + 20);
-  place(w, 10, GROUND + 20);
-  run(w, null, 0.3);
-  reelFor(w, 2.5); // 2 tiles/s
-  assert.ok(w.player.y <= GROUND + 16 && w.player.y >= GROUND + 14, `y=${w.player.y}`);
-  run(w, null, 0.6); // finishes the metre it was on, then stops
-  const y = w.player.y;
-  run(w, null, 1);
-  assert.equal(w.player.y, y, 'hanging, not falling');
-  assert.ok(w.player.hang);
-  // from the rope you can dig sideways into the wall
-  run(w, 'right', 1);
-  assert.equal(tileAt(w, 11, y), T.AIR);
-  assert.equal(w.player.y, y, 'still hanging after the dig');
-});
 
-test('a rockfall can block the rope: the way home costs nothing until you dig it free', () => {
-  const w = fresh();
-  tunnel(w, 10, GROUND + 20);
-  place(w, 10, GROUND + 20);
-  run(w, null, 0.3);
-  assert.ok(isFinite(w.rope.needed));
-  w.tiles[idx(10, GROUND + 12)] = T.GRAVEL; // a plug lands in the shaft
-  w.tiles[idx(10, GROUND + 11)] = T.STONE;  // (held up by... nothing: give it a floor)
-  w.tiles[idx(10, GROUND + 13)] = T.STONE;
-  const evs = run(w, null, 0.4);
-  assert.ok(w.rope.blocked);
-  assert.ok(evs.some((e) => e.type === 'rope_blocked'));
-  reelFor(w, 5);
-  assert.equal(w.player.y, GROUND + 14, 'pulled up to the rock face, no further');
-  assert.ok(w.player.hang, 'hanging under the plug');
-  // dig up through the plug from the rope (the gravel drops on your head!), shimmying up as you go
-  for (let i = 0; i < 6 && w.rope.blocked && !w.done; i++) run(w, 'up', 1.5);
-  run(w, null, 0.5);
-  assert.ok(!w.rope.blocked, 'free again');
-});
 
 test('oil pockets and lost lanterns refill the lamp', () => {
   const w = fresh();

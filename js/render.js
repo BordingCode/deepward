@@ -1,8 +1,8 @@
 // Deepward renderer: world -> low-res game canvas -> crisp upscale to the screen.
-import { T, TS, TILES, W, H, GROUND, DIRT_DEPTH, DEEP_DEPTH, SHAFT_X } from './data.js?v=4';
-import { art, tileKey } from './art.js?v=4';
-import { hash2 } from './rng.js?v=4';
-import { tileAt } from './world.js?v=4';
+import { T, TS, TILES, W, H, GROUND, DIRT_DEPTH, DEEP_DEPTH, SHAFT_X } from './data.js?v=5';
+import { art, tileKey } from './art.js?v=5';
+import { hash2 } from './rng.js?v=5';
+import { tileAt } from './world.js?v=5';
 
 const mk = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
 const UI_FONT = '700 {s}px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
@@ -12,7 +12,7 @@ export function createRenderer(screen) {
   const game = mk(16, 16), g = game.getContext('2d');
   const light = mk(8, 8), lg = light.getContext('2d');
   const R = {
-    screen, game, scale: 1, gw: 0, gh: 0, cam: { x: 0, y: 0, init: false }, shake: 0,
+    screen, game, scale: 1, gw: 0, gh: 0, cam: { x: 0, y: 0, init: false }, shake: 0, flash: 0,
     parts: [], floaters: [], flicker: 1, flickT: 0, stick: null, time: 0, dpr: 1,
   };
 
@@ -48,7 +48,7 @@ export function createRenderer(screen) {
     // camera: player at ~42% height, smooth follow, clamped sideways
     const tx = pcx - R.gw / 2, ty = pcy - R.gh * 0.42;
     if (!R.cam.init) { R.cam.x = tx; R.cam.y = ty; R.cam.init = true; }
-    const k = 1 - Math.pow(p.state === 'reel' ? 0.00001 : 0.0005, dt);
+    const k = 1 - Math.pow(0.0005, dt);
     R.cam.x += (tx - R.cam.x) * k; R.cam.y += (ty - R.cam.y) * k;
     const maxX = W * TS - R.gw;
     if (maxX < 0) R.cam.x = maxX / 2; else R.cam.x = Math.max(0, Math.min(maxX, R.cam.x));
@@ -124,8 +124,15 @@ export function createRenderer(screen) {
       g.drawImage(img, ax, ay, TS, TS, Math.round(r.x * TS - cx), Math.round(r.fy * TS - cy), TS, TS);
     }
 
-    // the rope: from the winch wheel, down the shaft, along the way home, to the miner
-    drawRope(g, w, cx, cy);
+    // teleport charging: sparks rise around the miner, faster as it fills
+    if (p.state === 'recall') {
+      const c = p.recall / p.recallDur;
+      if (Math.random() < 0.3 + c * 0.7) R.parts.push({ x: pcx - 7 + Math.random() * 14, y: pcy + 6, vx: 0, vy: -(25 + c * 60), life: 0.6, t: 0, c: Math.random() < 0.5 ? '#9fe8ff' : '#ffffff', s: 1 });
+      g.globalCompositeOperation = 'lighter';
+      g.fillStyle = `rgba(120,200,255,${0.1 + c * 0.35})`;
+      g.fillRect(Math.round(pcx - cx - 6), Math.round(pcy - cy - 8 - c * 4), 12, 16 + c * 4);
+      g.globalCompositeOperation = 'source-over';
+    }
 
     drawPlayer(g, w, cx, cy);
 
@@ -154,6 +161,7 @@ export function createRenderer(screen) {
     }
     const oilF = p.oil / p.maxOil;
     let lampR = (2.1 + w.perks.lampBonus * 0.9 + 3.2 * Math.min(1, oilF / 0.5)) * TS * R.flicker;
+    if (p.state === 'recall') lampR += (p.recall / p.recallDur) * 1.5 * TS;
     if (p.oil <= 0) lampR = (1 + Math.random() * 0.3) * TS; // ember glow
     const plx = (pcx - cx) / 2, ply = (pcy - cy - 3) / 2;
     banded(lg, plx, ply, lampR / 2);
@@ -175,6 +183,12 @@ export function createRenderer(screen) {
     // to the screen
     sctx.imageSmoothingEnabled = false;
     sctx.drawImage(game, 0, 0, R.gw, R.gh, 0, 0, R.gw * R.scale, R.gh * R.scale);
+
+    // teleport flash
+    if (R.flash > 0) {
+      sctx.fillStyle = `rgba(220,245,255,${R.flash})`; sctx.fillRect(0, 0, R.gw * R.scale, R.gh * R.scale);
+      R.flash = Math.max(0, R.flash - dt * 2.5);
+    }
 
     // floating text: drawn at full screen resolution so it's sharp and readable
     const d = R.dpr, S = R.scale;
@@ -208,39 +222,6 @@ export function createRenderer(screen) {
   return R;
 }
 
-function drawRope(g, w, cx, cy) {
-  const p = w.player;
-  if (!p.underground && p.state !== 'reel') return;
-  if (w.rope.blocked && p.state !== 'reel') return drawSnappedRope(g, w, cx, cy);
-  let pts;
-  if (p.state === 'reel' && p.reel) {
-    const i = Math.floor(p.reel.pos);
-    pts = [[p.rx, p.ry], ...p.reel.path.slice(i + 1)];
-  } else {
-    pts = w.rope.path.length ? [[p.rx, p.ry], ...w.rope.path.slice(1)] : [];
-  }
-  if (!pts.length) return;
-  // from the last open-sky tile, up to the headframe wheel
-  const last = pts[pts.length - 1];
-  const wheel = [SHAFT_X, GROUND - 3.75];
-  pts.push([last[0], GROUND - 1], wheel);
-  g.strokeStyle = '#c8a46a'; g.lineWidth = 1;
-  g.beginPath();
-  pts.forEach(([x, y], i) => {
-    const sx = Math.round(x * TS + 8 - cx) + 0.5, sy = Math.round(y * TS + (i === 0 ? 2 : 8) - cy) + 0.5;
-    if (i === 0) g.moveTo(sx, sy); else g.lineTo(sx, sy);
-  });
-  g.stroke();
-}
-
-// blocked: the rope hangs from the miner and goes nowhere (drawn red-brown, short)
-function drawSnappedRope(g, w, cx, cy) {
-  const p = w.player;
-  const x = Math.round(p.rx * TS + 8 - cx) + 0.5, y = Math.round(p.ry * TS + 2 - cy) + 0.5;
-  g.strokeStyle = '#b0563a'; g.lineWidth = 1;
-  g.beginPath(); g.moveTo(x, y); g.lineTo(x - 2, y - 6); g.lineTo(x + 1, y - 11); g.stroke();
-}
-
 // concentric cut-outs: crisp pixel "bands" of light
 function banded(lg, x, y, r, bands = 4, strength = 0.42) {
   for (let i = bands; i >= 1; i--) {
@@ -255,15 +236,12 @@ function drawPlayer(g, w, cx, cy) {
   const p = w.player, S = art.sprites;
   const sx = Math.round(p.rx * TS - cx), sy = Math.round(p.ry * TS - cy);
   let img = S.idle, pick = null;
-  const clinging = !TILES[tileAt(w, p.x, p.y + 1)].solid;
   if (p.state === 'move') {
     const vertical = p.fx === p.x || p.moveKind === 'hop';
     const ph = Math.floor((p.t / p.dur) * 2) % 2;
     img = vertical ? (ph ? S.climb1 : S.climb2) : (ph ? S.walk1 : S.walk2);
   } else if (p.state === 'fall') img = S.fall;
-  else if (p.state === 'reel') img = Math.floor(w.time * 4) % 2 ? S.climb1 : S.climb2;
   else if (p.state === 'dig' && p.dig) pick = p.dig.hitT > 0.08 ? S.pickUp : S.pickDown;
-  else if (p.hang) img = Math.floor(w.time * 2) % 2 ? S.climb1 : S.climb2;
   const flip = p.facing < 0;
   g.save();
   if (flip) { g.translate(sx + 16, sy); g.scale(-1, 1); } else g.translate(sx, sy);

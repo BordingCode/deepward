@@ -107,6 +107,19 @@ button:disabled { opacity: .45; }
 button.go { position: sticky; bottom: 0; margin-top: 18px; }
 
 #reel-btn { min-width: 250px; white-space: nowrap; touch-action: none; -webkit-user-select: none; user-select: none; }
-#reel-btn.held { background: #ffd27a; transform: translateX(-50%) translateY(3px); box-shadow: 0 1px 0 #9a7a4a, 0 0 0 3px #2a1408; animation: none; }
-#reel-btn.blocked { background: #5a2a2a; color: #ffd2c8; box-shadow: 0 4px 0 #2a1010, 0 0 0 3px #000; animation: none; }
-#oil.blocked .track { border-color: var(--red); }
+#reel-btn.held { background: linear-gradient(90deg, #9fe8ff calc(var(--charge) * 100%), #e9d3a6 calc(var(--charge) * 100%)); box-shadow: 0 4px 0 #4a8aa0, 0 0 0 3px #10283a, 0 0 24px #9fe8ff88; animation: none; }
+
+/* ore store + ore costs */
+.store { margin: 6px 0 4px; } .store h3 { margin: 0 0 6px; font-size: 16px; }
+.store > div { display: flex; flex-wrap: wrap; gap: 6px; }
+.orechip { display: inline-flex; align-items: center; gap: 4px; font-weight: 800; white-space: nowrap; }
+.store .orechip { background: #00000055; padding: 4px 8px; border-radius: 8px; font-size: 17px; }
+.orechip i { width: 11px; height: 11px; border-radius: 3px; border: 2px solid; display: inline-block; }
+.orechip small { font-size: 11px; font-weight: 600; opacity: .8; }
+.price { display: flex; flex-wrap: wrap; gap: 4px 10px; margin-top: 3px; }
+.cost { display: inline-flex; align-items: center; gap: 4px; font-size: 14px; font-weight: 800; color: #e9f0c8; white-space: nowrap; }
+.cost i { width: 10px; height: 10px; border-radius: 3px; border: 2px solid; display: inline-block; }
+.cost em { font-style: normal; font-weight: 600; opacity: .65; font-size: 12px; }
+.cost.short { color: #ff8a7a; }
+.orechip.short { color: #ff8a7a; }
+#haul .dim { opacity: .6; font-size: 13px; }

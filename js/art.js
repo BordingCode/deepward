@@ -1,6 +1,6 @@
 // Deepward pixel art, all generated in code at boot. 16×16 tiles, crisp scaling.
-import { T, TS, ORES, W, GROUND, SHAFT_X } from './data.js?v=4';
-import { RNG } from './rng.js?v=4';
+import { T, TS, ORES, W, GROUND, SHAFT_X } from './data.js?v=5';
+import { RNG } from './rng.js?v=5';
 
 const VARIANTS = 4;
 const mk = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };

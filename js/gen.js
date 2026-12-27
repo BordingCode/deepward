@@ -1,6 +1,6 @@
 // Mine generation. Same seed => same mine. Pure (no DOM).
-import { T, TILES, W, H, GROUND, MINE_DEPTH, SHAFT_X, DIRT_DEPTH, DEEP_DEPTH, VEINS } from './data.js?v=4';
-import { RNG, noise2 } from './rng.js?v=4';
+import { T, TILES, W, H, GROUND, MINE_DEPTH, SHAFT_X, DIRT_DEPTH, DEEP_DEPTH, VEINS } from './data.js?v=5';
+import { RNG, noise2 } from './rng.js?v=5';
 
 export function generate(seed) {
   const tiles = new Uint8Array(W * H);
