@@ -1,6 +1,6 @@
 // Mine generation. Same seed => same mine. Pure (no DOM).
-import { T, W, H, GROUND, MINE_DEPTH, SHAFT_X, DIRT_DEPTH, DEEP_DEPTH, VEINS } from './data.js?v=2';
-import { RNG, noise2 } from './rng.js?v=2';
+import { T, W, H, GROUND, MINE_DEPTH, SHAFT_X, DIRT_DEPTH, DEEP_DEPTH, VEINS } from './data.js?v=3';
+import { RNG, noise2 } from './rng.js?v=3';
 
 export function generate(seed) {
   const tiles = new Uint8Array(W * H);
@@ -27,7 +27,7 @@ export function generate(seed) {
       // caves: open pockets below the first dozen rows
       if (t !== T.EDGE && t !== T.HARD && d > 12) {
         const n = noise2(x, y, 7, seed + 37) * 0.65 + noise2(x, y, 3, seed + 41) * 0.35;
-        if (n > 0.74 - Math.min(0.06, d * 0.0006)) t = T.AIR;
+        if (n > 0.71 - Math.min(0.07, d * 0.0008)) t = T.AIR;
       }
       set(x, y, t);
     }

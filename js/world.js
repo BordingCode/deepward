@@ -6,9 +6,9 @@
 import {
   T, TILES, ORES, W, H, GROUND, SHAFT_X, DEEP_DEPTH, OIL_DRAIN, OIL_BASE, PACK_BASE, HEARTS,
   FALL_HURT, GRAVITY, MAX_FALL, WALK_TIME, CLIMB_DOWN_TIME, CLIMB_UP_TIME, REEL_BASE, TREE,
-} from './data.js?v=2';
-import { generate } from './gen.js?v=2';
-import { RNG } from './rng.js?v=2';
+} from './data.js?v=3';
+import { generate } from './gen.js?v=3';
+import { RNG } from './rng.js?v=3';
 
 export const SAVE_VERSION = 2;
 const DIRS = { left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1] };
@@ -51,8 +51,8 @@ export function perks(meta) {
     packMax: PACK_BASE + 2 * lvl(meta, 'slots'),
     stack: [5, 8, 12][lvl(meta, 'stack')],
     double: 0.15 * lvl(meta, 'double'),
-    reel: REEL_BASE + 1.5 * lvl(meta, 'winch'),
-    fallBonus: 2 * lvl(meta, 'boots'),
+    reel: REEL_BASE + 1 * lvl(meta, 'winch'),
+    fallBonus: lvl(meta, 'boots'),
     climbTime: lvl(meta, 'claws') ? CLIMB_UP_TIME / 2 : CLIMB_UP_TIME,
   };
 }

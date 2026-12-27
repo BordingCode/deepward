@@ -1,7 +1,7 @@
 // Headless tests for the Deepward simulation. Run: node --test tests/
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { T, W, GROUND, SHAFT_X, OIL_DRAIN, DEEP_DEPTH } from '../js/data.js';
+import { T, W, GROUND, SHAFT_X, OIL_DRAIN, DEEP_DEPTH, REEL_BASE } from '../js/data.js';
 import {
   createMeta, createRun, step, tileAt, idx, serialize, deserialize, reelUp, ropePath,
   buyNode, nodeState, perks, packCount, supported,
@@ -44,7 +44,7 @@ test('digging sideways removes the tile, then walking moves in', () => {
   fill(w, 5, 40, 10, 44, T.STONE);
   w.tiles[idx(6, 42)] = T.AIR; w.tiles[idx(7, 42)] = T.DIRT;
   place(w, 6, 42);
-  run(w, 'right', 0.3);
+  run(w, 'right', 0.45);
   assert.equal(tileAt(w, 7, 42), T.AIR);
   run(w, 'right', 0.3);
   assert.equal(w.player.x, 7);
@@ -63,7 +63,7 @@ test('you can climb a tunnel by hand (walls to grip), slowly', () => {
   const w = fresh();
   tunnel(w, 10, GROUND + 20);
   place(w, 10, GROUND + 20);
-  run(w, 'up', 0.43 * 5);
+  run(w, 'up', 0.42 * 5 + 0.01);
   assert.equal(w.player.y, GROUND + 15, 'about 5 tiles in 2 s');
 });
 
@@ -76,7 +76,7 @@ test('no ladders needed, but open caves have nothing to grip: you fall', () => {
   const evs = run(w, null, 2);
   const land = evs.find((e) => e.type === 'land');
   assert.equal(land.dist, 9);
-  assert.equal(w.player.hearts, 1, '9 m = 2 hearts');
+  assert.equal(w.done && w.done.kind, 'faint', '9 m fall = all 3 hearts');
 });
 
 test('sturdy boots make falls hurt less', () => {
@@ -84,9 +84,10 @@ test('sturdy boots make falls hurt less', () => {
   const w = createRun(m, 5);
   fill(w, 1, 30, W - 2, 60, T.STONE);
   fill(w, 5, 35, 15, 44, T.AIR);
+  fill(w, 5, 41, 15, 44, T.STONE); // 5 m drop instead
   place(w, 10, 35);
   run(w, null, 2);
-  assert.equal(w.player.hearts, 2, 'boots II: 9 m fall costs only 1 heart');
+  assert.equal(w.player.hearts, 2, 'boots II: a 5 m fall costs only 1 heart (2 without)');
 });
 
 test('ore goes into the pack; a full pack crumbles the ore', () => {
@@ -111,7 +112,7 @@ test('deeprock needs the Tempered pick', () => {
   assert.ok(evs.some((e) => e.type === 'need_pick'));
   assert.equal(tileAt(w, 6, y), T.DEEP);
   w.perks.pickTier = 1;
-  run(w, 'right', 1.2);
+  run(w, 'right', 1.6);
   assert.equal(tileAt(w, 6, y), T.AIR);
 });
 
@@ -132,7 +133,7 @@ test('reeling up brings you home and banks the haul', () => {
   w.pack.slots = [{ ore: 'iron', n: 3 }];
   run(w, null, 0.3);
   assert.ok(reelUp(w));
-  const evs = run(w, null, 8);
+  const evs = run(w, null, 12);
   const home = evs.find((e) => e.type === 'home');
   assert.ok(home, 'arrived');
   assert.equal(home.value, 36);
@@ -145,8 +146,7 @@ test('the oil bar knows what the trip home costs, and warns you in time', () => 
   tunnel(w, 10, GROUND + 30);
   place(w, 10, GROUND + 30);
   run(w, null, 0.5);
-  // 31 tiles at 3 tiles/s = ~10.3 s of oil
-  const expect = (31 / 3) * OIL_DRAIN * 1.1 + 1;
+  const expect = (31 / REEL_BASE) * OIL_DRAIN * 1.1 + 1;
   assert.ok(Math.abs(w.rope.needed - expect) < 0.5, `needed ${w.rope.needed}`);
   w.player.oil = w.rope.needed + 19;
   let evs = run(w, null, 0.3);
@@ -163,7 +163,7 @@ test('reeling with enough oil gets you home; too little and you faint on the rop
   run(w, null, 0.3);
   w.player.oil = w.rope.needed;
   reelUp(w);
-  let evs = run(w, null, 15);
+  let evs = run(w, null, 25);
   assert.ok(evs.some((e) => e.type === 'home'), 'exactly the marker is enough');
 
   const w2 = fresh();
@@ -173,7 +173,7 @@ test('reeling with enough oil gets you home; too little and you faint on the rop
   run(w2, null, 0.3);
   w2.player.oil = 3;
   reelUp(w2);
-  evs = run(w2, null, 15);
+  evs = run(w2, null, 25);
   const f = evs.find((e) => e.type === 'faint');
   assert.ok(f, 'fainted on the way');
   assert.equal(f.count, 2);
@@ -209,8 +209,8 @@ test('skill tree: costs, requirements and effects', () => {
   assert.equal(nodeState(m, 'tank').state, 'poor');
   m.coins = 100;
   assert.ok(buyNode(m, 'tank'));
-  assert.equal(m.coins, 75);
-  assert.equal(nodeState(m, 'bright').state, 'buy');
+  assert.equal(m.coins, 60);
+  assert.equal(nodeState(m, 'bright').state, 'poor', 'unlocked, but 70 > 60 coins');
   assert.equal(perks(m).maxOil, 120);
   assert.equal(nodeState(m, 'tempered').state, 'locked', 'needs Sharper pick II');
   m.tree.sharp = 2;
@@ -220,7 +220,7 @@ test('skill tree: costs, requirements and effects', () => {
   assert.ok(!buyNode(m, 'tank'));
   m.tree.stack = 1; m.tree.slots = 1;
   const w = createRun(m, 1);
-  assert.equal(w.pack.max, 7);
+  assert.equal(w.pack.max, 6);
   assert.equal(w.perks.stack, 8);
 });
 
@@ -235,7 +235,7 @@ test('save mid-run and load: same mine, same pack, same coins', () => {
   assert.equal(back.meta.coins, 55);
   assert.deepEqual(back.run.tiles, w.tiles);
   assert.deepEqual(back.run.pack.slots, w.pack.slots);
-  assert.equal(back.run.pack.max, 7);
+  assert.equal(back.run.pack.max, 6);
   assert.equal(back.run.player.y, 30);
   assert.equal(deserialize({ v: 1 }), null, 'old ladder saves are not loaded');
   // between runs: no run in the save

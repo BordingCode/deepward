@@ -1,8 +1,8 @@
 // Deepward renderer: world -> low-res game canvas -> crisp upscale to the screen.
-import { T, TS, TILES, W, H, GROUND, DIRT_DEPTH, DEEP_DEPTH, SHAFT_X } from './data.js?v=2';
-import { art, tileKey } from './art.js?v=2';
-import { hash2 } from './rng.js?v=2';
-import { tileAt } from './world.js?v=2';
+import { T, TS, TILES, W, H, GROUND, DIRT_DEPTH, DEEP_DEPTH, SHAFT_X } from './data.js?v=3';
+import { art, tileKey } from './art.js?v=3';
+import { hash2 } from './rng.js?v=3';
+import { tileAt } from './world.js?v=3';
 
 const mk = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
 const UI_FONT = '700 {s}px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';

@@ -1,12 +1,12 @@
 // Deepward — boot, input, loop, HUD and panels.
-import { TS, ORES, TILES, BRANCHES, TREE } from './data.js?v=2';
+import { TS, ORES, TILES, BRANCHES, TREE } from './data.js?v=3';
 import {
   createMeta, createRun, step, faint, reelUp, serialize, deserialize, nodeState, buyNode,
   packCount, packValue, depthOf, packFull,
-} from './world.js?v=2';
-import { buildArt } from './art.js?v=2';
-import { createRenderer } from './render.js?v=2';
-import { sfx, unlockAudio, isMuted, setMuted } from './audio.js?v=2';
+} from './world.js?v=3';
+import { buildArt } from './art.js?v=3';
+import { createRenderer } from './render.js?v=3';
+import { sfx, unlockAudio, isMuted, setMuted } from './audio.js?v=3';
 
 const SAVE_KEY = 'deepward_save_v2';
 const STEP = 1 / 60;
