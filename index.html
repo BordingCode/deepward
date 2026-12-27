@@ -15,7 +15,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Tiny5&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/main.css?v=8">
+  <link rel="stylesheet" href="css/main.css?v=9">
 </head>
 <body>
   <div id="app">
@@ -34,14 +34,14 @@
         <div class="chip haul"><b id="haul"></b></div>
       </div>
       <div id="boonbar"></div>
-      <div id="hint">Drag your thumb to move.<br>Push into the ground to dig.<br><small>Every block takes a number of hits. Rock gets tougher the deeper you go.<br>To go home, tap <b>Return home</b> and keep still.</small></div>
+      <div id="hint">Drag to move.<br>Push into rock to dig.</div>
       <button id="reel-btn"><span id="reel-main">⇡ Return home</span><small id="reel-sub"></small></button>
     </div>
 
     <section id="offer" class="panel">
       <div class="card">
         <h2 id="offer-title">Pick a boon</h2>
-        <p class="sub" id="offer-sub">It lasts for this dive only.</p>
+        <p class="sub" id="offer-sub">Lasts this dive.</p>
         <div id="offer-cards"></div>
         <button id="offer-reroll" class="ghost big">Reroll</button>
       </div>
@@ -52,7 +52,7 @@
         <h1>DEEPWARD</h1>
         <p class="sub">Dig deep. Bring the light back up.</p>
         <div id="title-btns"></div>
-        <p class="how">Every dive is a new mine. Every block takes hits, and the rock gets tougher the deeper you go. Bring ore home and spend it on upgrades. Pick boons on the way down. Five layers below the village sits the Heart.<br><br>Your lamp burns while you're underground. Tap <b>Return home</b> to teleport back up. Faint, and your pack is lost.</p>
+        <p class="how">Dig. Grab ore. Get home before the lamp dies.</p>
       </div>
     </section>
 
@@ -98,7 +98,7 @@
       }
     }, 4000);
   </script>
-  <script type="module" src="js/main.js?v=8"></script>
+  <script type="module" src="js/main.js?v=9"></script>
   <script>
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });

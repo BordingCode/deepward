@@ -2,17 +2,17 @@
 import {
   TS, ORES, ORE_KEYS, TILES, BRANCHES, TREE, BOONS, TAGS, MILESTONES, JOURNAL, LAYERS, TIER_NAMES,
   SMELT_RATE, HEAT_MAX, GROUND, layerIndex,
-} from './data.js?v=8';
+} from './data.js?v=9';
 import {
   createMeta, nodeState, buyNode, lvl, perks, startOptions, smelt, mergeMeta, affordableCount, boonPool, setHeat, canAfford,
-} from './meta.js?v=8';
+} from './meta.js?v=9';
 import {
   createRun, step, toggleRecall, packCount, depthOf, packFull, addOre, pickBoon, rerollOffer, makeOffer,
   serializeRun, deserializeRun, boonDef, SAVE_VERSION,
-} from './world.js?v=8';
-import { buildArt, buildSurface } from './art.js?v=8';
-import { createRenderer } from './render.js?v=8';
-import { sfx, unlockAudio, isMuted, setMuted } from './audio.js?v=8';
+} from './world.js?v=9';
+import { buildArt, buildSurface } from './art.js?v=9';
+import { createRenderer } from './render.js?v=9';
+import { sfx, unlockAudio, isMuted, setMuted } from './audio.js?v=9';
 
 const SAVE_KEY = 'deepward_save_v5';
 const STEP = 1 / 60;
@@ -153,17 +153,17 @@ function hud() {
   rb.style.setProperty('--charge', charging ? (p.recall / p.recallDur).toFixed(3) : 0);
   if (canGo) {
     $('#reel-main').textContent = charging ? `Teleporting… ${Math.max(0, p.recallDur - p.recall).toFixed(1)} s` : '⇡ Return home';
-    $('#reel-sub').textContent = charging ? 'Tap to cancel' : `Charges for ${w.home.time.toFixed(1)} s · keep still`;
+    $('#reel-sub').textContent = charging ? 'Tap to cancel' : `${w.home.time.toFixed(1)} s · keep still`;
   }
   $('#hint').classList.toggle('show', screen === 'play' && !p.underground && meta.stats.runs === 0 && !w.done && !w.offer);
 }
 
 // ---------- boon offers ----------
 const OFFER_TEXT = {
-  depth: ['10 m deeper!', 'Pick a boon. It lasts for this dive only.'],
-  crate: ['A relic crate!', 'Something old and useful inside. Pick one.'],
-  gate: ['Through the gate!', 'The gate blessing gives you a boon.'],
-  start: ['A blessed start', 'Pick a boon before you dive.'],
+  depth: ['10 m deeper!', 'Lasts this dive.'],
+  crate: ['Relic crate!', 'Lasts this dive.'],
+  gate: ['Through the gate!', 'Lasts this dive.'],
+  start: ['Blessed start', 'Lasts this dive.'],
 };
 function showOffer() {
   const o = run.offer;
@@ -203,7 +203,7 @@ function handleEvents() {
         break;
       }
       case 'dig_start':
-        if (e.hits >= 25 && !w.cool.toohard) { w.cool.toohard = 1; toast(`This rock takes <b>${e.hits} hits</b>. Your pick is too weak this deep: upgrade it in the village.`, 3500, true); }
+        if (e.hits >= 25 && !w.cool.toohard) { w.cool.toohard = 1; toast('Too hard. Upgrade your pick.', 3000, true); }
         break;
       case 'dug': {
         const def = TILES[e.tile];
@@ -226,7 +226,7 @@ function handleEvents() {
         if (e.reason === 'gas' || e.reason === 'lava') { R.floater(wx, wy - 8, '−♥', '#ff6a6a'); R.shake = 2; sfx.land(1); }
         R.flash = 0.3; R.flashCol = '255,60,60';
         break;
-      case 'no_climb': sfx.nope(); toast('Too high to climb. Dig steps, or tap Return home.'); break;
+      case 'no_climb': sfx.nope(); toast('Too high to climb.'); break;
       case 'creak': sfx.creak(TILES[e.tile].mat); break;
       case 'rock_drop': sfx.rumble(); R.shake = Math.max(R.shake, 0.6); break;
       case 'rock_land':
@@ -238,11 +238,11 @@ function handleEvents() {
         R.burst(wx, wy, ['#a4a9b6', '#5e6270', '#c4b29a'], 16, 90);
         R.floater(wx, wy - 8, e.dmg ? '−' + '♥'.repeat(e.dmg) : e.note === 'eater' ? '+6 s light' : e.note === 'hardhat' ? 'hard hat!' : 'helmet!', e.dmg ? '#ff6a6a' : '#e9d3a6');
         break;
-      case 'gas_hiss': sfx.hiss(); toast('Gas! Your lamp set it hissing. Get away before it burns!', 2600, true); break;
+      case 'gas_hiss': sfx.hiss(); toast('Gas! Get away!', 2200, true); break;
       case 'gas_boom': if (Math.random() < 0.4) sfx.boom(); R.shake = Math.max(R.shake, 2); R.burst(wx, wy, ['#e8ff8a', '#ffd24a', '#9ae88a'], 8, 80); break;
       case 'lava_warn': sfx.lava(); R.floater(wx, wy - 6, 'lava!', '#ffb02a'); break;
-      case 'lava_block': sfx.nope(); toast('Lava! Walking onto it burns you.'); break;
-      case 'tremor_warn': sfx.tremor(); R.shake = 1.5; toast('The mine is shaking! Rocks above you will fall.', 2500, true); break;
+      case 'lava_block': sfx.nope(); toast('Lava burns!'); break;
+      case 'tremor_warn': sfx.tremor(); R.shake = 1.5; toast('Tremor! Rocks will fall.', 2200, true); break;
       case 'tremor': R.shake = 4; sfx.rumble(); break;
       case 'recall_start': sfx.reel(); break;
       case 'recall_cancel': sfx.click(); break;
@@ -250,21 +250,21 @@ function handleEvents() {
       case 'teleport': sfx.surface(); R.flash = 1; R.flashCol = '220,245,255'; R.cam.init = false; break;
       case 'hop': sfx.step(); break;
       case 'lantern': sfx.oil(); R.floater(wx, wy - 8, `+${Math.round(e.oil)} s light`, '#ffd27a'); break;
-      case 'gate': sfx.nope(); toast(`Gate rock. You need the <b>${e.needName.replace(' pick', ' pick head')}</b> (Pick upgrades) to break it.`, 3500); break;
-      case 'gate_through': sfx.gate(); toast(`You broke through into <b>${e.layer}</b>!`, 3500); R.floater(w.player.x * TS + 8, w.player.y * TS - 16, e.layer.toUpperCase(), '#ffe9a0', true); break;
-      case 'bottom': sfx.nope(); toast('Solid bedrock. Nothing is deeper than this.'); break;
+      case 'gate': sfx.nope(); toast(`Needs the <b>${e.needName.replace(' pick', ' pick head')}</b>.`, 3000); break;
+      case 'gate_through': sfx.gate(); R.floater(w.player.x * TS + 8, w.player.y * TS - 16, e.layer.toUpperCase(), '#ffe9a0', true); break;
+      case 'bottom': sfx.nope(); toast('Bedrock.'); break;
       case 'bump': sfx.nope(); break;
-      case 'pack_full': toast('Your pack is full. Go home to store your ore!'); break;
-      case 'go_soon': sfx.low(); toast('Your lamp is getting low. Think about going home.'); break;
-      case 'must_go': sfx.low(); toast('Return home NOW, or the lamp dies while the teleport charges!', 3500, true); break;
-      case 'ember': sfx.low(); toast('The oil is gone. The wick is glowing on embers…', 3500, true); break;
+      case 'pack_full': toast('Pack full!'); break;
+      case 'go_soon': sfx.low(); toast('Lamp getting low.'); break;
+      case 'must_go': sfx.low(); toast('Go home NOW!', 3000, true); break;
+      case 'ember': sfx.low(); toast('Out of oil!', 3000, true); break;
       case 'offer': sfx.offer(); break;
       case 'boon': { const b = boonDef(e.id); R.floater(w.player.x * TS + 8, w.player.y * TS - 10, b.name, TAGS[b.tag]); break; }
       case 'reroll': sfx.click(); break;
       case 'no_boons': R.floater(w.player.x * TS + 8, w.player.y * TS - 10, '+8 s light', '#ffd27a'); break;
-      case 'second_wind': sfx.recover(); R.flash = 0.8; R.flashCol = '255,240,180'; toast('Second wind! 12 seconds of light. Go home!', 3500, true); break;
+      case 'second_wind': sfx.recover(); R.flash = 0.8; R.flashCol = '255,240,180'; toast('Second wind! Go home!', 3000, true); break;
       case 'heart_hit': sfx.heartHit(); R.shake = 2; R.burst(wx, wy, ['#ff6a8a', '#ffc0d4', '#e02a5a'], 10, 80); break;
-      case 'heart_break': sfx.heartBreak(); R.flash = 1; R.flashCol = '255,230,240'; R.shake = 6; R.burst(wx, wy, ['#ff6a8a', '#ffc0d4', '#fff'], 60, 200); toast('The Heart is broken. Light floods the mine…', 3000); break;
+      case 'heart_break': sfx.heartBreak(); R.flash = 1; R.flashCol = '255,230,240'; R.shake = 6; R.burst(wx, wy, ['#ff6a8a', '#ffc0d4', '#fff'], 60, 200); ; break;
       case 'home': save(); setTimeout(() => showSummary(e), 500); break;
       case 'ending': save(); setTimeout(() => startEnding(e), 300); break;
       case 'faint': sfx.faint(); save(); setTimeout(() => showSummary(e), 800); break;
@@ -294,7 +294,7 @@ function renderTitle() {
   else if (meta.stats.runs > 0) btns.push('<button id="b-village" class="big">To the village</button>');
   else btns.push('<button id="b-start" class="big">Start digging</button>');
   if (meta.stats.runs > 0 || midRun) btns.push('<button id="b-reset" class="ghost big">Start over</button>');
-  $('#title-btns').innerHTML = btns.join('') + (hadOldSave && meta.stats.runs === 0 ? '<p class="tip">Deepward was rebuilt from the ground up, so old saves start fresh.</p>' : '');
+  $('#title-btns').innerHTML = btns.join('') + (hadOldSave && meta.stats.runs === 0 ? '<p class="tip">New version: old saves start fresh.</p>' : '');
   const on = (id, fn) => { const b = $(id); if (b) b.onclick = () => { unlockAudio(); sfx.click(); fn(); }; };
   on('#b-continue', () => { R.cam.init = false; startPlay(); });
   on('#b-village', () => renderVillage());
@@ -326,29 +326,17 @@ function showSummary(e) {
     const list = e.haul.length
       ? e.haul.map((s) => `<span class="ore" style="--c:${ORES[s.ore].color};--s:${ORES[s.ore].shine}">${ORES[s.ore].name} ×${s.n}</span>`).join('')
       : '<span class="dim">Empty pack.</span>';
-    html = `<h2>Back in the daylight</h2>
-      <p class="why">You went ${e.depth} m deep and brought home <b>${e.count} ore</b>.</p>
+    html = `<h2>Home!</h2>
+      <p class="why">${e.depth} m · ${e.count} ore</p>
       <div class="items">${list}</div>
-      ${e.rig ? `<p class="tip">The drill rig brought <b>${e.rig.n} ${ORES[e.rig.ore].name}</b> too.</p>` : ''}`;
+      ${e.rig ? `<p class="tip">Drill rig: +${e.rig.n} ${ORES[e.rig.ore].name}</p>` : ''}`;
   } else {
-    const why = {
-      oil: `Your lamp went out ${e.depth} m down.`,
-      fall: `You fell ${e.dist} m and blacked out.`,
-      rock: `Falling rock knocked you out ${e.depth} m down.`,
-      gas: `A gas pocket burned you ${e.depth} m down.`,
-      lava: `The lava was too hot, ${e.depth} m down.`,
-    }[e.reason] || 'You fainted.';
-    const tip = {
-      fall: 'Falls of 3 m or more hurt. Look before you step into a cave.',
-      rock: 'Loose rock creaks and drips dust for a second before it falls. When you hear it, step aside.',
-      oil: 'Tap Return home before the oil reaches the white marker on the bar. The marker is the oil the teleport burns while it charges, and it grows the deeper you go.',
-      gas: 'Green gas hisses for a second when your lamp comes near, then burns. Back away from it, or break into it from a distance.',
-      lava: 'Lava waits a moment before it flows into a tunnel you open. Watch for the bubbling and get clear.',
-    }[e.reason] || '';
+    const why = { oil: 'Your lamp went out.', fall: `You fell ${e.dist} m.`, rock: 'Hit by falling rock.', gas: 'Burned by gas.', lava: 'Burned by lava.' }[e.reason] || '';
+    const tip = { oil: 'Go home before the white mark.', fall: 'Falls of 3 m+ hurt.', rock: 'Creaking rock falls. Step aside.', gas: 'Gas hisses, then burns.', lava: 'Lava bubbles, then flows.' }[e.reason] || '';
     html = `<h2>You fainted</h2>
       <p class="why">${why}</p>
       <p class="tip">${tip}</p>
-      <p class="gone">${e.count ? `Your pack is lost: <b>${e.count} ore</b>.` : 'Your pack was empty, so nothing was lost.'}</p>`;
+      <p class="gone">${e.count ? `Lost <b>${e.count} ore</b>.` : 'Nothing lost.'}</p>`;
   }
   const recs = [];
   if (e.rec && e.rec.deepest) recs.push(`New deepest: <b>${meta.stats.deepest} m</b>`);
@@ -358,11 +346,11 @@ function showSummary(e) {
     sfx.mile();
     html += e.miles.map((id) => {
       const m = MILESTONES.find((x) => x.id === id), page = MILESTONES.indexOf(m);
-      return `<div class="mile"><b>✓ ${esc(m.name)}</b>${BONUS_TEXT(m.bonus) ? `<span>Bonus: ${BONUS_TEXT(m.bonus)}</span>` : ''}<blockquote>“${esc(JOURNAL[page])}”<cite>— Mara's journal, page ${page + 1}</cite></blockquote></div>`;
+      return `<div class="mile"><b>✓ ${esc(m.name)}</b>${BONUS_TEXT(m.bonus) ? `<span>Bonus: ${BONUS_TEXT(m.bonus)}</span>` : ''}<span>New journal page</span></div>`;
     }).join('');
   }
   const n = affordableCount(meta);
-  if (n) html += `<p class="afford">You can buy <b>${n} upgrade${n > 1 ? 's' : ''}</b> now.</p>`;
+  if (n) html += `<p class="afford"><b>${n}</b> upgrade${n > 1 ? 's' : ''} ready</p>`;
   else {
     const nb = nearestBuy();
     if (nb) html += `<p class="tip">Next: <b>${esc(nb.n.name)}</b> needs ${Object.entries(nb.s.cost).filter(([k, v]) => (meta.ore[k] | 0) < v).map(([k, v]) => `${v - (meta.ore[k] | 0)} more ${ORES[k].name}`).join(' and ')}.</p>`;
@@ -411,7 +399,7 @@ function renderUpgrades() {
     const price = s.state === 'max' || s.state === 'locked' ? '' : `<span class="price">${costHtml(s.cost)}</span>`;
     return `<div class="node ${s.state}" style="--ind:${depthOf(n)}"><div class="nt"><b>${esc(n.name)}</b>${pips}<small>${sub}</small>${price}</div>${btn}</div>`;
   }).join('');
-  return `<div class="btabs">${tabs}</div><p class="blurb">${esc(b.blurb)}<br><b>${esc(summary)}</b></p><div class="tree">${nodes}</div>`;
+  return `<div class="btabs">${tabs}</div><p class="blurb"><b>${esc(summary)}</b></p><div class="tree">${nodes}</div>`;
 }
 const TIER_MUL_LOCAL = [1, 3, 9, 27, 81];
 
@@ -420,12 +408,12 @@ function renderTown() {
   const pages = MILESTONES.map((m, i) => (meta.miles[m.id] ? `<details><summary>Page ${i + 1}</summary><p>${esc(JOURNAL[i])}</p></details>` : '')).join('');
   let smelter = '';
   if (lvl(meta, 'smelter')) {
-    smelter = `<h3>Smelter</h3><p class="tip">Turn ${SMELT_RATE} of an ore into 1 of the next ore.</p><div class="smelt">${ORE_KEYS.slice(0, -1).map((k, i) =>
+    smelter = `<h3>Smelter</h3><div class="smelt">${ORE_KEYS.slice(0, -1).map((k, i) =>
       `<button data-smelt="${k}" ${(meta.ore[k] | 0) < SMELT_RATE ? 'disabled' : ''}>${SMELT_RATE} ${ORES[k].name} → 1 ${ORES[ORE_KEYS[i + 1]].name}</button>`).join('')}</div>`;
   }
   let heat = '';
   if (meta.heatMax > 0) {
-    heat = `<h3>Heat</h3><p class="tip">Harder mines: tougher rock, faster lamp, more hazards, but more ore. Break the Heart at a Heat level to earn its badge.</p><div class="heat">${Array.from({ length: Math.min(HEAT_MAX, meta.heatMax) + 1 }, (_, h) =>
+    heat = `<h3>Heat</h3><p class="tip">Tougher mines, more ore.</p><div class="heat">${Array.from({ length: Math.min(HEAT_MAX, meta.heatMax) + 1 }, (_, h) =>
       `<button data-heat="${h}" class="${meta.heat === h ? 'on' : ''}">${h === 0 ? 'Normal' : 'Heat ' + h}${meta.badges[h] ? ' 🏅' : ''}</button>`).join('')}</div>`;
   }
   const st = meta.stats;
@@ -465,7 +453,7 @@ function startEnding(e) {
     <p class="e1">“${esc(JOURNAL[JOURNAL.length - 1])}”</p>
     <h1 class="e2">${first ? 'THE END' : 'THE HEART, AGAIN'}</h1>
     <p class="e3">${e.heat ? `Heat ${e.heat} beaten! 🏅<br>` : ''}${st.runs} dives · ${st.faints} faints · ${Math.max(1, Math.round(st.playTime / 60))} minute${Math.round(st.playTime / 60) > 1 ? 's' : ''}</p>
-    <p class="e4">${meta.heatMax > (e.heat || 0) ? `<b>Heat ${Math.min(HEAT_MAX, (e.heat || 0) + 1)}</b> is unlocked: tougher mines, more ore. Find it in the village under Milestones.` : 'Every Heat level beaten. You are the deepest miner Deepward has ever known.'}<br>Thank you for playing.</p>
+    <p class="e4">${meta.heatMax > (e.heat || 0) ? `<b>Heat ${Math.min(HEAT_MAX, (e.heat || 0) + 1)}</b> unlocked.` : 'Every Heat beaten!'} Thanks for playing.</p>
     <button id="ending-next" class="big">Back to the village</button>`;
   $('#ending-next').onclick = () => { sfx.click(); showSummary(e); };
   show('ending');

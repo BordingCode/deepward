@@ -2,6 +2,7 @@
 
 Pixel-art side-view **roguelike + incremental** mining game (phone-first PWA). **Current brief: `PROMPT.md` (v5 fresh start, 2026-12-27) — BUILT (all 6 steps in one go, Mathias said "build it all").** Old briefs: `PROMPT-v1.md`, `PROMPT-v4.md`.
 Read `~/cc/gamedev-kb/INDEX.md` before changing game code.
+**Mathias rule: very little text — less is more.** Short phrases, no paragraphs on screen.
 
 ## Code map (vanilla ES modules, no build)
 - `js/data.js` — ALL numbers + content: tiles, 5 layers, gates, veins, tuning, upgrade web `TREE` (57 nodes, ore-recipe costs written `C('coal 4', ...)` one string per level), `BOONS` (37 incl. 4 cursed), `MILESTONES` (16) + `JOURNAL` (Mara Fenn's 16 pages), Heat mods.
