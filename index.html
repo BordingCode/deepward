@@ -15,7 +15,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Tiny5&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/main.css?v=1">
+  <link rel="stylesheet" href="css/main.css?v=2">
 </head>
 <body>
   <div id="app">
@@ -23,20 +23,18 @@
 
     <div id="hud">
       <div class="bar">
-        <div id="oil"><span class="ic">✹</span><div class="track"><div id="oil-fill"></div></div></div>
+        <div id="oil"><span class="ic">✹</span><div class="track"><div id="oil-fill"></div><div id="oil-mark"></div></div></div>
         <div id="hearts"></div>
-        <button id="mute-btn" class="icon" aria-label="Sound on/off">♪</button>
-        <button id="menu-btn" class="icon" aria-label="Menu">≡</button>
+        <button id="mute-btn" class="icon" aria-label="Sound on/off">🔊</button>
+        <button id="menu-btn" class="icon" aria-label="Menu">☰</button>
       </div>
       <div class="bar small">
-        <div class="chip"><span class="ic">↧</span><b id="depth">0 m</b></div>
-        <div class="chip" id="ladders-box"><span class="ic">╫</span><b id="ladders">0</b></div>
-        <div class="chip" id="pack-box"><span class="ic">▣</span><b id="pack">0/5</b></div>
-        <div class="chip coin"><span class="ic">◉</span><b id="coins">0</b></div>
+        <div class="chip"><span class="ic">Depth</span><b id="depth">0 m</b></div>
+        <div class="chip" id="pack-box"><span class="ic">Pack</span><b id="pack">0/5</b></div>
+        <div class="chip coin"><span class="ic">◉</span><b id="haul">0</b></div>
       </div>
-      <div id="hint">Drag your thumb to move. Push into the ground to dig.<br>The old shaft is under the wooden tower →</div>
-      <button id="village-btn">Village</button>
-      <button id="giveup-btn">Give up dive</button>
+      <div id="hint">Drag your thumb to move.<br>Push into the ground to dig.<br><small>When you want to go home, press <b>Reel up</b>.</small></div>
+      <button id="reel-btn"><span>⇡ Reel up</span><small id="reel-sub"></small></button>
     </div>
 
     <section id="title" class="panel">
@@ -44,23 +42,23 @@
         <h1>DEEPWARD</h1>
         <p class="sub">Dig deep. Bring the light back up.</p>
         <div id="title-btns"></div>
-        <p class="how">Your lamp burns while you're underground. Get back to the village before it goes out, or you'll faint and leave your pack behind.</p>
+        <p class="how">Every dive is a new mine. Your lamp burns while you're underground, and the rope takes you home. Reel up before the light dies, or you lose everything in your pack.</p>
+      </div>
+    </section>
+
+    <section id="summary" class="panel">
+      <div class="card">
+        <div id="summary-body"></div>
+        <button id="summary-next" class="big">To the village</button>
       </div>
     </section>
 
     <section id="village" class="panel">
       <div class="card sheet">
         <h2>The village</h2>
+        <p class="sub">Spend your coins on skills. They stay with you on every dive.</p>
         <div id="village-body"></div>
-        <button id="village-close" class="big ghost">Back to the mine</button>
-      </div>
-    </section>
-
-    <section id="faint" class="panel">
-      <div class="card">
-        <h2>You fainted</h2>
-        <div id="faint-body"></div>
-        <button id="faint-wake" class="big">Wake up in the village</button>
+        <button id="village-go" class="big go">Start a new dive ⇣</button>
       </div>
     </section>
 
@@ -79,7 +77,7 @@
       }
     }, 4000);
   </script>
-  <script type="module" src="js/main.js?v=1"></script>
+  <script type="module" src="js/main.js?v=2"></script>
   <script>
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });

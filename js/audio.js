@@ -62,6 +62,7 @@ export const sfx = {
   faint() { [4, 3, 1, 0].forEach((n, i) => tone(note(n, 262), { dur: 0.6, vol: 0.12, delay: i * 0.22, type: 'triangle' })); },
   surface() { [0, 2, 4].forEach((n, i) => tone(note(n, 392), { dur: 0.5, vol: 0.1, delay: i * 0.09 })); },
   recover() { [0, 2, 4, 5, 7].forEach((n, i) => tone(note(n, 392), { dur: 0.4, vol: 0.12, delay: i * 0.07, type: 'triangle' })); },
+  reel() { for (let i = 0; i < 6; i++) tone(300 + i * 40, { dur: 0.05, type: 'triangle', vol: 0.07, delay: i * 0.07 }); },
   coin() { tone(988, { dur: 0.12, type: 'square', vol: 0.05 }); tone(1319, { dur: 0.25, type: 'square', vol: 0.05, delay: 0.07 }); },
   click() { tone(660, { dur: 0.05, type: 'triangle', vol: 0.07 }); },
 };

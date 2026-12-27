@@ -1,6 +1,6 @@
 // Deepward pixel art, all generated in code at boot. 16×16 tiles, crisp scaling.
-import { T, TS, ORES, W, GROUND, SHAFT_X } from './data.js?v=1';
-import { RNG } from './rng.js?v=1';
+import { T, TS, ORES, W, GROUND, SHAFT_X } from './data.js?v=2';
+import { RNG } from './rng.js?v=2';
 
 const VARIANTS = 4;
 const mk = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
@@ -10,6 +10,7 @@ const px = (g, x, y, col, w = 1, h = 1) => { g.fillStyle = col; g.fillRect(x, y,
 const DIRT = { base: '#6b4428', dark: '#56351f', light: '#82573a', peb: '#9a7656' };
 const STONE = { base: '#5b5f6b', dark: '#474a55', light: '#727786', peb: '#8a8f9c' };
 const EDGE = { base: '#2a2733', dark: '#1d1b24', light: '#3a3646', peb: '#4c4560' };
+const DEEP = { base: '#3b3550', dark: '#2a2540', light: '#4d4666', peb: '#6a5f8a' };
 
 function speckle(g, pal, rng, ox, oy) {
   px(g, ox, oy, pal.base, TS, TS);
@@ -57,12 +58,18 @@ function tileSheet() {
       for (let i = 0; i < 6; i++) px(g, x + r.int(0, 15), y, '#76b845');
       for (let i = 0; i < 4; i++) px(g, x + r.int(0, 15), y - 0, '#9bd65e');
     });
+    add(`deep${v}`, (g, r, x, y) => {
+      speckle(g, DEEP, r, x, y); cracks(g, DEEP, r, x, y);
+      for (let i = 0; i < 3; i++) px(g, x + r.int(1, 14), y + r.int(1, 14), '#8a7ab8');
+    });
     for (const ore of Object.keys(ORES)) {
       add(`${ore}_dirt${v}`, (g, r, x, y) => { speckle(g, DIRT, r, x, y); nuggets(g, ore, r, x, y); });
       add(`${ore}_stone${v}`, (g, r, x, y) => { speckle(g, STONE, r, x, y); nuggets(g, ore, r, x, y); });
+      add(`${ore}_deep${v}`, (g, r, x, y) => { speckle(g, DEEP, r, x, y); nuggets(g, ore, r, x, y); });
     }
     add(`walldirt${v}`, (g, r, x, y) => { speckle(g, DIRT, r, x, y); });
     add(`wallstone${v}`, (g, r, x, y) => { speckle(g, STONE, r, x, y); cracks(g, STONE, r, x, y); });
+    add(`walldeep${v}`, (g, r, x, y) => { speckle(g, DEEP, r, x, y); cracks(g, DEEP, r, x, y); });
   }
   const cols = 16, rows = Math.ceil(keys.length / cols);
   const c = mk(cols * TS, rows * TS), g = c.getContext('2d');
@@ -86,6 +93,7 @@ export function tileKey(t, base, v) {
     case T.EDGE: return `edge${v}`;
     case T.HARD: return `hard${v}`;
     case T.GRASS: return `grass${v}`;
+    case T.DEEP: return `deep${v}`;
     case T.COAL: return `coal_${base}${v}`;
     case T.COPPER: return `copper_${base}${v}`;
     case T.IRON: return `iron_${base}${v}`;

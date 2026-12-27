@@ -7,61 +7,80 @@ export const MINE_DEPTH = 120;     // diggable rows (milestone 1: soil + stone)
 export const H = GROUND + MINE_DEPTH + 4;
 export const SHAFT_X = 24;         // the old shaft under the headframe
 export const DIRT_DEPTH = 28;      // soil layer thickness; stone below
+export const DEEP_DEPTH = 62;      // deeprock below this: needs the Tempered pick
 
 // Tile ids (stored in a Uint8Array, so keep < 256)
 export const T = {
   AIR: 0, DIRT: 1, STONE: 2, EDGE: 3, HARD: 4,
-  COAL: 5, COPPER: 6, IRON: 7, SILVER: 8, GOLD: 9, GRASS: 10,
+  COAL: 5, COPPER: 6, IRON: 7, SILVER: 8, GOLD: 9, GRASS: 10, DEEP: 11,
 };
 
 export const ORES = {
-  coal:   { name: 'Coal',   value: 3,  color: '#2a2a30', shine: '#5c5c6a', note: 0 },
+  coal:   { name: 'Coal',   value: 3,  color: '#2a2a30', shine: '#9a9aac', note: 0 },
   copper: { name: 'Copper', value: 6,  color: '#c8723a', shine: '#f0a868', note: 1 },
   iron:   { name: 'Iron',   value: 12, color: '#a9876f', shine: '#e2c7b0', note: 2 },
-  silver: { name: 'Silver', value: 22, color: '#b9c6d2', shine: '#ffffff', note: 3 },
-  gold:   { name: 'Gold',   value: 40, color: '#e2ad2e', shine: '#fff2a0', note: 4 },
+  silver: { name: 'Silver', value: 24, color: '#b9c6d2', shine: '#ffffff', note: 3 },
+  gold:   { name: 'Gold',   value: 45, color: '#e2ad2e', shine: '#fff2a0', note: 4 },
 };
 export const ORE_KEYS = Object.keys(ORES);
 
-// hard = seconds to dig with the starting pick
+// hard = seconds to dig with the starting pick; pick = pick tier needed
 export const TILES = [];
-TILES[T.AIR]    = { name: 'air',     solid: false };
-TILES[T.DIRT]   = { name: 'dirt',    solid: true, hard: 0.22, mat: 'soft' };
-TILES[T.GRASS]  = { name: 'grass',   solid: true, hard: 0.2,  mat: 'soft' };
-TILES[T.STONE]  = { name: 'stone',   solid: true, hard: 0.55, mat: 'hard' };
-TILES[T.EDGE]   = { name: 'bedrock', solid: true, dig: false };
-TILES[T.HARD]   = { name: 'deeprock',solid: true, dig: false };
-TILES[T.COAL]   = { name: 'coal',    solid: true, hard: 0.4,  mat: 'soft', ore: 'coal' };
-TILES[T.COPPER] = { name: 'copper',  solid: true, hard: 0.55, mat: 'hard', ore: 'copper' };
-TILES[T.IRON]   = { name: 'iron',    solid: true, hard: 0.7,  mat: 'hard', ore: 'iron' };
-TILES[T.SILVER] = { name: 'silver',  solid: true, hard: 0.8,  mat: 'hard', ore: 'silver' };
-TILES[T.GOLD]   = { name: 'gold',    solid: true, hard: 0.85, mat: 'hard', ore: 'gold' };
+TILES[T.AIR]    = { name: 'air',      solid: false };
+TILES[T.DIRT]   = { name: 'dirt',     solid: true, hard: 0.22, mat: 'soft' };
+TILES[T.GRASS]  = { name: 'grass',    solid: true, hard: 0.2,  mat: 'soft' };
+TILES[T.STONE]  = { name: 'stone',    solid: true, hard: 0.55, mat: 'hard' };
+TILES[T.DEEP]   = { name: 'deeprock', solid: true, hard: 0.9,  mat: 'hard', pick: 1 };
+TILES[T.EDGE]   = { name: 'bedrock',  solid: true, dig: false };
+TILES[T.HARD]   = { name: 'the deep', solid: true, dig: false };
+TILES[T.COAL]   = { name: 'coal',     solid: true, hard: 0.4,  mat: 'soft', ore: 'coal' };
+TILES[T.COPPER] = { name: 'copper',   solid: true, hard: 0.55, mat: 'hard', ore: 'copper' };
+TILES[T.IRON]   = { name: 'iron',     solid: true, hard: 0.7,  mat: 'hard', ore: 'iron' };
+TILES[T.SILVER] = { name: 'silver',   solid: true, hard: 0.85, mat: 'hard', ore: 'silver' };
+TILES[T.GOLD]   = { name: 'gold',     solid: true, hard: 0.95, mat: 'hard', ore: 'gold' };
 
-// Ore veins: depth band (in rows below the grass) and how many veins
+// Ore veins: depth band (in rows below the grass) and how many veins.
+// Ore inside deeprock is itself as hard as deeprock (see world.digInfo).
 export const VEINS = [
-  { tile: T.COAL,   from: 2,  to: 70,  count: 95, len: [2, 6] },
-  { tile: T.COPPER, from: 8,  to: 95,  count: 70, len: [2, 5] },
-  { tile: T.IRON,   from: 26, to: 119, count: 55, len: [2, 5] },
-  { tile: T.SILVER, from: 55, to: 119, count: 34, len: [1, 4] },
-  { tile: T.GOLD,   from: 84, to: 119, count: 22, len: [1, 3] },
+  { tile: T.COAL,   from: 2,  to: 60,  count: 80, len: [2, 6] },
+  { tile: T.COPPER, from: 7,  to: 80,  count: 65, len: [2, 5] },
+  { tile: T.IRON,   from: 24, to: 119, count: 55, len: [2, 5] },
+  { tile: T.SILVER, from: 50, to: 119, count: 40, len: [1, 4] },
+  { tile: T.GOLD,   from: 66, to: 119, count: 34, len: [1, 3] },
 ];
 
 // Tuning
 export const OIL_DRAIN = 100 / 150;   // oil per second underground (100 oil = 2.5 min)
 export const OIL_BASE = 100;
-export const OIL_PER_TANK = 40;
 export const PACK_BASE = 5;
-export const PACK_PER_UPGRADE = 2;
-export const PACK_STACK = 5;          // ore per backpack slot
-export const START_LADDERS = 12;
-export const LADDER_PRICE = 2;
 export const HEARTS = 3;
-export const FALL_HURT = [4, 7, 10];  // fall of >= n tiles costs 1, 2, 3 hearts
+export const FALL_HURT = [4, 7, 10];  // fall of >= n tiles costs 1, 2, 3 hearts (boots add to these)
 export const GRAVITY = 34;            // tiles/s²
 export const MAX_FALL = 16;           // tiles/s
 export const WALK_TIME = 0.13;
-export const CLIMB_TIME = 0.17;
-export const UPGRADES = {
-  pack: { name: 'Bigger backpack', costs: [30, 80, 180], desc: '+2 slots' },
-  tank: { name: 'Larger oil tank', costs: [40, 100, 220], desc: '+1 min of light' },
-};
+export const CLIMB_DOWN_TIME = 0.17;
+export const CLIMB_UP_TIME = 0.42;    // climbing by hand is slow — the rope is the way home
+export const REEL_BASE = 3;           // tiles per second the winch pulls you up
+
+// ---------- skill tree ----------
+// Bought with coins between runs. req = another node that must have at least one level.
+export const BRANCHES = [
+  { id: 'lamp', name: 'Lamp', icon: '✹' },
+  { id: 'pick', name: 'Pick', icon: '⛏' },
+  { id: 'pack', name: 'Pack', icon: '▣' },
+  { id: 'rope', name: 'Rope', icon: '⥉' },
+];
+export const TREE = [
+  { id: 'tank',     branch: 'lamp', name: 'Bigger oil tank',    costs: [25, 60, 140, 300], desc: (l) => `+30 seconds of light (${150 + 30 * l}s now)` },
+  { id: 'bright',   branch: 'lamp', name: 'Polished reflector', costs: [45, 130], req: 'tank', desc: () => 'Your lamp lights a wider circle' },
+  { id: 'ember',    branch: 'lamp', name: 'Ember reserve',      costs: [90, 220], req: 'bright', desc: (l) => `When the oil runs out, the wick glows ${6 * Math.max(1, l)} more seconds` },
+  { id: 'sharp',    branch: 'pick', name: 'Sharper pick',       costs: [20, 50, 120, 260], desc: () => 'Dig 15% faster per level' },
+  { id: 'eye',      branch: 'pick', name: "Prospector's eye",   costs: [70], req: 'sharp', desc: () => 'Ore glints in the dark, even outside your light' },
+  { id: 'tempered', branch: 'pick', name: 'Tempered pick',      costs: [160], req: 'sharp', reqLevel: 2, desc: () => `Breaks deeprock (below ${62} m), where silver and gold sit` },
+  { id: 'slots',    branch: 'pack', name: 'More pockets',       costs: [30, 80, 180], desc: (l) => `+2 pack slots (${PACK_BASE + 2 * l} now)` },
+  { id: 'stack',    branch: 'pack', name: 'Ore sacks',          costs: [60, 160], req: 'slots', desc: (l) => `More ore per slot (${[5, 8, 12][l]} now)` },
+  { id: 'double',   branch: 'pack', name: 'Lucky strikes',      costs: [100, 240], req: 'stack', desc: () => '15% chance per level to get double ore' },
+  { id: 'winch',    branch: 'rope', name: 'Faster winch',       costs: [25, 70, 160], desc: () => 'Reel up faster, so the trip home burns less oil' },
+  { id: 'boots',    branch: 'rope', name: 'Sturdy boots',       costs: [40, 110], desc: () => 'Falls must be 2 m longer to hurt' },
+  { id: 'claws',    branch: 'rope', name: 'Climbing claws',     costs: [50], req: 'boots', desc: () => 'Climb walls by hand twice as fast' },
+];

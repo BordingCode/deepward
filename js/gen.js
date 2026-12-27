@@ -1,8 +1,6 @@
 // Mine generation. Same seed => same mine. Pure (no DOM).
-import { T, W, H, GROUND, MINE_DEPTH, SHAFT_X, DIRT_DEPTH, VEINS } from './data.js?v=1';
-import { RNG, noise2 } from './rng.js?v=1';
-
-export const FLAG_LADDER = 1;
+import { T, W, H, GROUND, MINE_DEPTH, SHAFT_X, DIRT_DEPTH, DEEP_DEPTH, VEINS } from './data.js?v=2';
+import { RNG, noise2 } from './rng.js?v=2';
 
 export function generate(seed) {
   const tiles = new Uint8Array(W * H);
@@ -21,8 +19,10 @@ export function generate(seed) {
       else if (d < DIRT_DEPTH) {
         // soil, with stone boulders that get more common with depth
         t = noise2(x, y, 4, seed + 11) > 0.8 - d * 0.007 ? T.STONE : T.DIRT;
-      } else {
+      } else if (d < DEEP_DEPTH + Math.floor(noise2(x, 0, 6, seed + 5) * 4)) {
         t = noise2(x, y, 5, seed + 23) > 0.86 ? T.DIRT : T.STONE;
+      } else {
+        t = noise2(x, y, 5, seed + 29) > 0.8 ? T.STONE : T.DEEP;
       }
       // caves: open pockets below the first dozen rows
       if (t !== T.EDGE && t !== T.HARD && d > 12) {
@@ -40,7 +40,7 @@ export function generate(seed) {
       const len = rng.int(v.len[0], v.len[1]);
       for (let k = 0; k < len; k++) {
         const cur = tiles[y * W + x];
-        if (cur === T.DIRT || cur === T.STONE) set(x, y, v.tile);
+        if (cur === T.DIRT || cur === T.STONE || cur === T.DEEP) set(x, y, v.tile);
         if (rng.chance(0.5)) x += rng.chance(0.5) ? 1 : -1; else y += rng.chance(0.5) ? 1 : -1;
         x = Math.max(1, Math.min(W - 2, x));
         y = Math.max(GROUND + v.from, Math.min(GROUND + v.to, y));
@@ -48,15 +48,10 @@ export function generate(seed) {
     }
   }
 
-  // the old shaft: a hole through the grass with 4 ladders, and a friendly coal seam beside it
-  for (let y = GROUND; y < GROUND + 4; y++) {
-    set(SHAFT_X, y, T.AIR);
-    flags[y * W + SHAFT_X] |= FLAG_LADDER;
-  }
-  set(SHAFT_X, GROUND + 4, T.DIRT);
-  set(SHAFT_X + 2, GROUND + 3, T.COAL);
-  set(SHAFT_X + 2, GROUND + 4, T.COAL);
-  set(SHAFT_X - 2, GROUND + 5, T.COAL);
+  // a friendly first seam beside the shaft, so the very first dig pays
+  set(SHAFT_X + 1, GROUND + 3, T.COAL);
+  set(SHAFT_X + 1, GROUND + 4, T.COAL);
+  set(SHAFT_X - 1, GROUND + 6, T.COAL);
   set(SHAFT_X + 1, GROUND + 9, T.COPPER);
 
   return { tiles, flags };

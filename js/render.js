@@ -1,10 +1,11 @@
 // Deepward renderer: world -> low-res game canvas -> crisp upscale to the screen.
-import { T, TS, TILES, W, H, GROUND, DIRT_DEPTH, ORES } from './data.js?v=1';
-import { art, tileKey } from './art.js?v=1';
-import { hash2 } from './rng.js?v=1';
-import { tileAt, hasLadder, depthOf } from './world.js?v=1';
+import { T, TS, TILES, W, H, GROUND, DIRT_DEPTH, DEEP_DEPTH, SHAFT_X } from './data.js?v=2';
+import { art, tileKey } from './art.js?v=2';
+import { hash2 } from './rng.js?v=2';
+import { tileAt } from './world.js?v=2';
 
 const mk = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
+const UI_FONT = '700 {s}px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
 
 export function createRenderer(screen) {
   const sctx = screen.getContext('2d');
@@ -12,7 +13,7 @@ export function createRenderer(screen) {
   const light = mk(8, 8), lg = light.getContext('2d');
   const R = {
     screen, game, scale: 1, gw: 0, gh: 0, cam: { x: 0, y: 0, init: false }, shake: 0,
-    parts: [], floaters: [], flicker: 1, flickT: 0, stick: null, time: 0,
+    parts: [], floaters: [], flicker: 1, flickT: 0, stick: null, time: 0, dpr: 1,
   };
 
   R.resize = () => {
@@ -26,7 +27,7 @@ export function createRenderer(screen) {
     R.dpr = dpr;
   };
 
-  // world-pixel -> css-pixel (for DOM overlays / input)
+  // world-pixel -> css-pixel (for input)
   R.worldToCss = (wx, wy) => ({
     x: ((wx - R.cam.x) * R.scale) / R.dpr,
     y: ((wy - R.cam.y) * R.scale) / R.dpr,
@@ -47,7 +48,7 @@ export function createRenderer(screen) {
     // camera: player at ~42% height, smooth follow, clamped sideways
     const tx = pcx - R.gw / 2, ty = pcy - R.gh * 0.42;
     if (!R.cam.init) { R.cam.x = tx; R.cam.y = ty; R.cam.init = true; }
-    const k = 1 - Math.pow(0.0005, dt);
+    const k = 1 - Math.pow(p.state === 'reel' ? 0.00001 : 0.0005, dt);
     R.cam.x += (tx - R.cam.x) * k; R.cam.y += (ty - R.cam.y) * k;
     const maxX = W * TS - R.gw;
     if (maxX < 0) R.cam.x = maxX / 2; else R.cam.x = Math.max(0, Math.min(maxX, R.cam.x));
@@ -56,13 +57,12 @@ export function createRenderer(screen) {
     if (R.shake > 0) { R.shake = Math.max(0, R.shake - dt * 10); cx += Math.round((Math.random() - 0.5) * R.shake * 3); cy += Math.round((Math.random() - 0.5) * R.shake * 3); }
 
     g.imageSmoothingEnabled = false;
-    // sky
+    // sky + village
     const groundScreenY = GROUND * TS - cy;
     if (groundScreenY > 0) {
       const grd = g.createLinearGradient(0, groundScreenY - 220, 0, groundScreenY);
       grd.addColorStop(0, '#141a3a'); grd.addColorStop(0.55, '#3a3566'); grd.addColorStop(1, '#c0705a');
       g.fillStyle = grd; g.fillRect(0, 0, R.gw, groundScreenY);
-      // stars
       g.fillStyle = '#ffffff';
       for (let i = 0; i < 40; i++) {
         const sx = Math.floor(hash2(i, 1, 9) * W * TS) - Math.round(cx * 0.3), sy = Math.floor(hash2(i, 2, 9) * 140) + groundScreenY - 230;
@@ -75,8 +75,10 @@ export function createRenderer(screen) {
     // tiles
     const x0 = Math.max(0, Math.floor(cx / TS)), x1 = Math.min(W - 1, Math.floor((cx + R.gw) / TS));
     const y0 = Math.max(GROUND, Math.floor(cy / TS)), y1 = Math.min(H - 1, Math.floor((cy + R.gh) / TS));
+    const glints = [];
     for (let y = y0; y <= y1; y++) {
-      const base = y - GROUND < DIRT_DEPTH ? 'dirt' : 'stone';
+      const d = y - GROUND;
+      const base = d < DIRT_DEPTH ? 'dirt' : d < DEEP_DEPTH ? 'stone' : 'deep';
       for (let x = x0; x <= x1; x++) {
         const t = w.tiles[y * W + x];
         const sx = x * TS - cx, sy = y * TS - cy;
@@ -84,40 +86,32 @@ export function createRenderer(screen) {
         if (t === T.AIR) {
           const [img, ax, ay] = art.tiles[`wall${base}${v}`];
           g.drawImage(img, ax, ay, TS, TS, sx, sy, TS, TS);
-          // soft shadow under the ceiling / beside walls
           if (TILES[tileAt(w, x, y - 1)].solid) { g.fillStyle = 'rgba(0,0,0,0.35)'; g.fillRect(sx, sy, TS, 3); }
           if (TILES[tileAt(w, x - 1, y)].solid) { g.fillStyle = 'rgba(0,0,0,0.25)'; g.fillRect(sx, sy, 2, TS); }
           if (TILES[tileAt(w, x + 1, y)].solid) { g.fillStyle = 'rgba(0,0,0,0.25)'; g.fillRect(sx + TS - 2, sy, 2, TS); }
         } else {
-          const key = tileKey(t, base, v);
-          const [img, ax, ay] = art.tiles[key];
+          const [img, ax, ay] = art.tiles[tileKey(t, base, v)];
           g.drawImage(img, ax, ay, TS, TS, sx, sy, TS, TS);
-          // rim light on faces that touch open air
           if (y > GROUND && tileAt(w, x, y - 1) === T.AIR) { g.fillStyle = 'rgba(255,230,200,0.16)'; g.fillRect(sx, sy, TS, 1); }
           if (tileAt(w, x, y + 1) === T.AIR) { g.fillStyle = 'rgba(0,0,0,0.3)'; g.fillRect(sx, sy + TS - 2, TS, 2); }
+          if (w.perks.eye && TILES[t].ore) glints.push([sx + 8, sy + 8, x, y]);
         }
-        if (w.flags[y * W + x] & 1) g.drawImage(art.sprites.ladder, sx, sy);
       }
     }
 
     // dig cracks
     if (p.state === 'dig' && p.dig) {
-      const d = p.dig, sx = d.x * TS - cx, sy = d.y * TS - cy;
-      const stage = Math.min(3, Math.floor(d.prog * 4));
+      const dg = p.dig, sx = dg.x * TS - cx, sy = dg.y * TS - cy;
+      const stage = Math.min(3, Math.floor(dg.prog * 4));
       g.fillStyle = 'rgba(10,6,4,0.8)';
       const C = [[[7, 6], [8, 7], [8, 8], [7, 9]], [[5, 4], [6, 5], [10, 9], [11, 10], [4, 11], [5, 10]], [[2, 2], [3, 3], [12, 3], [13, 2], [3, 13], [12, 12], [13, 13], [8, 2], [8, 13]]];
       for (let s = 0; s < stage; s++) for (const [a, b] of C[s]) g.fillRect(sx + a, sy + b, 1, 1);
-      // tiny shake of the tile being hit
     }
 
-    // dropped pack
-    if (w.lost) {
-      const lx = w.lost.x * TS - cx, ly = w.lost.y * TS - cy + Math.round(Math.sin(R.time * 3) * 1.5);
-      g.drawImage(art.sprites.pack, lx, ly);
-    }
+    // the rope: from the winch wheel, down the shaft, along the way home, to the miner
+    drawRope(g, w, cx, cy);
 
-    // player
-    drawPlayer(g, w, cx, cy, R.time);
+    drawPlayer(g, w, cx, cy);
 
     // particles
     for (let i = R.parts.length - 1; i >= 0; i--) {
@@ -136,7 +130,6 @@ export function createRenderer(screen) {
     lg.fillStyle = 'rgba(4,2,9,0.97)';
     lg.fillRect(0, 0, lw, lh);
     lg.globalCompositeOperation = 'destination-out';
-    // daylight reaches a few rows down
     const sky = (GROUND * TS - cy) / 2;
     if (sky > -60) {
       const grd = lg.createLinearGradient(0, sky, 0, sky + 50);
@@ -144,51 +137,45 @@ export function createRenderer(screen) {
       lg.fillStyle = grd; lg.fillRect(0, 0, lw, sky + 50);
     }
     const oilF = p.oil / p.maxOil;
-    const lampR = (2.1 + 3.2 * Math.min(1, oilF / 0.5)) * TS * R.flicker;
+    let lampR = (2.1 + w.perks.lampBonus * 0.9 + 3.2 * Math.min(1, oilF / 0.5)) * TS * R.flicker;
+    if (p.oil <= 0) lampR = (1 + Math.random() * 0.3) * TS; // ember glow
     const plx = (pcx - cx) / 2, ply = (pcy - cy - 3) / 2;
     banded(lg, plx, ply, lampR / 2);
-    if (w.lost) banded(lg, (w.lost.x * TS + 8 - cx) / 2, (w.lost.y * TS + 8 - cy) / 2, (1.4 + Math.sin(R.time * 3) * 0.2) * TS / 2, 3, 0.35);
-    // village windows & lamps glow at night
-    g.imageSmoothingEnabled = false;
+    for (const [gx, gy, tx2, ty2] of glints) {
+      const tw = 0.5 + 0.5 * Math.sin(R.time * 2.5 + hash2(tx2, ty2, 5) * 6.28);
+      banded(lg, gx / 2, gy / 2, (2 + tw * 2), 2, 0.5);
+    }
     g.drawImage(light, 0, 0, lw, lh, 0, 0, lw * 2, lh * 2);
-    // warm tint near the lamp
     g.globalCompositeOperation = 'lighter';
     const warm = g.createRadialGradient(pcx - cx, pcy - cy - 3, 0, pcx - cx, pcy - cy - 3, lampR);
     warm.addColorStop(0, 'rgba(255,170,80,0.16)'); warm.addColorStop(1, 'rgba(255,120,40,0)');
     g.fillStyle = warm; g.fillRect(0, 0, R.gw, R.gh);
     g.globalCompositeOperation = 'source-over';
 
-    // floating text (above the darkness)
-    g.font = '8px Tiny5, monospace';
-    g.textAlign = 'center';
-    for (let i = R.floaters.length - 1; i >= 0; i--) {
-      const f = R.floaters[i];
-      f.t += dt;
-      if (f.t > 1.1) { R.floaters.splice(i, 1); continue; }
-      const fx = Math.round(f.x - cx), fy = Math.round(f.y - cy - f.t * 18);
-      g.fillStyle = '#000'; g.fillText(f.text, fx + 1, fy + 1);
-      g.fillStyle = f.color; g.fillText(f.text, fx, fy);
-    }
-
-    // off-screen arrow to the dropped pack
-    if (w.lost) {
-      const lx = w.lost.x * TS + 8 - cx, ly = w.lost.y * TS + 8 - cy;
-      if (lx < 0 || lx > R.gw || ly < 0 || ly > R.gh) {
-        const ax = Math.max(8, Math.min(R.gw - 8, lx)), ay = Math.max(14, Math.min(R.gh - 10, ly));
-        const dm = Math.abs(depthOf(w.lost.y) - depthOf(p.y));
-        g.drawImage(art.sprites.pack, Math.round(ax - 8), Math.round(ay - 10));
-        g.fillStyle = '#000'; g.fillText(`${dm}m`, ax + 1, ay + 10);
-        g.fillStyle = '#ffd88a'; g.fillText(`${dm}m`, ax, ay + 9);
-      }
-    }
-
     // to the screen
     sctx.imageSmoothingEnabled = false;
     sctx.drawImage(game, 0, 0, R.gw, R.gh, 0, 0, R.gw * R.scale, R.gh * R.scale);
 
-    // joystick ring (screen space, css px * dpr)
+    // floating text: drawn at full screen resolution so it's sharp and readable
+    const d = R.dpr, S = R.scale;
+    sctx.textAlign = 'center';
+    sctx.font = UI_FONT.replace('{s}', Math.round(15 * d));
+    sctx.lineJoin = 'round';
+    for (let i = R.floaters.length - 1; i >= 0; i--) {
+      const f = R.floaters[i];
+      f.t += dt;
+      if (f.t > 1.2) { R.floaters.splice(i, 1); continue; }
+      const fx = (f.x - cx) * S, fy = (f.y - cy) * S - f.t * 40 * d;
+      sctx.globalAlpha = Math.min(1, (1.2 - f.t) * 3);
+      sctx.lineWidth = 4 * d; sctx.strokeStyle = '#000';
+      sctx.strokeText(f.text, fx, fy);
+      sctx.fillStyle = f.color; sctx.fillText(f.text, fx, fy);
+    }
+    sctx.globalAlpha = 1;
+
+    // joystick ring
     if (R.stick && R.stick.active && R.stick.moved) {
-      const s = R.stick, d = R.dpr;
+      const s = R.stick;
       sctx.strokeStyle = 'rgba(255,230,180,0.35)'; sctx.lineWidth = 2 * d;
       sctx.beginPath(); sctx.arc(s.ox * d, s.oy * d, 34 * d, 0, Math.PI * 2); sctx.stroke();
       sctx.fillStyle = 'rgba(255,230,180,0.45)';
@@ -201,6 +188,30 @@ export function createRenderer(screen) {
   return R;
 }
 
+function drawRope(g, w, cx, cy) {
+  const p = w.player;
+  if (!p.underground && p.state !== 'reel') return;
+  let pts;
+  if (p.state === 'reel' && p.reel) {
+    const i = Math.floor(p.reel.pos);
+    pts = [[p.rx, p.ry], ...p.reel.path.slice(i + 1)];
+  } else {
+    pts = w.rope.path.length ? [[p.rx, p.ry], ...w.rope.path.slice(1)] : [];
+  }
+  if (!pts.length) return;
+  // from the last open-sky tile, up to the headframe wheel
+  const last = pts[pts.length - 1];
+  const wheel = [SHAFT_X, GROUND - 3.75];
+  pts.push([last[0], GROUND - 1], wheel);
+  g.strokeStyle = '#c8a46a'; g.lineWidth = 1;
+  g.beginPath();
+  pts.forEach(([x, y], i) => {
+    const sx = Math.round(x * TS + 8 - cx) + 0.5, sy = Math.round(y * TS + (i === 0 ? 2 : 8) - cy) + 0.5;
+    if (i === 0) g.moveTo(sx, sy); else g.lineTo(sx, sy);
+  });
+  g.stroke();
+}
+
 // concentric cut-outs: crisp pixel "bands" of light
 function banded(lg, x, y, r, bands = 4, strength = 0.42) {
   for (let i = bands; i >= 1; i--) {
@@ -211,30 +222,28 @@ function banded(lg, x, y, r, bands = 4, strength = 0.42) {
   lg.beginPath(); lg.arc(Math.round(x), Math.round(y), r * 0.3, 0, Math.PI * 2); lg.fill();
 }
 
-function drawPlayer(g, w, cx, cy, time) {
+function drawPlayer(g, w, cx, cy) {
   const p = w.player, S = art.sprites;
   const sx = Math.round(p.rx * TS - cx), sy = Math.round(p.ry * TS - cy);
   let img = S.idle, pick = null;
+  const clinging = !TILES[tileAt(w, p.x, p.y + 1)].solid;
   if (p.state === 'move') {
-    const climbing = p.fx === p.x;
+    const vertical = p.fx === p.x;
     const ph = Math.floor((p.t / p.dur) * 2) % 2;
-    img = climbing ? (ph ? S.climb1 : S.climb2) : (ph ? S.walk1 : S.walk2);
+    img = vertical ? (ph ? S.climb1 : S.climb2) : (ph ? S.walk1 : S.walk2);
   } else if (p.state === 'fall') img = S.fall;
-  else if (p.state === 'dig' && p.dig) {
-    const ph = p.dig.hitT > 0.08;
-    pick = ph ? S.pickUp : S.pickDown;
-  } else if (hasLadder(w, p.x, p.y) && !TILES[tileAt(w, p.x, p.y + 1)].solid) img = S.climb1;
+  else if (p.state === 'reel') img = Math.floor(w.time * 4) % 2 ? S.climb1 : S.climb2;
+  else if (p.state === 'dig' && p.dig) pick = p.dig.hitT > 0.08 ? S.pickUp : S.pickDown;
+  else if (clinging && p.y >= GROUND) img = S.climb1;
   const flip = p.facing < 0;
   g.save();
   if (flip) { g.translate(sx + 16, sy); g.scale(-1, 1); } else g.translate(sx, sy);
   g.drawImage(img, 0, 0);
   if (pick) {
-    const d = p.dig.dir;
-    if (d === 'down') { g.save(); g.translate(8, 16); g.rotate(Math.PI / 2); g.drawImage(pick, -8, -16); g.restore(); }
-    else if (d === 'up') { g.save(); g.translate(8, 0); g.rotate(-Math.PI / 2); g.drawImage(pick, -8, -8); g.restore(); }
+    const dd = p.dig.dir;
+    if (dd === 'down') { g.save(); g.translate(8, 16); g.rotate(Math.PI / 2); g.drawImage(pick, -8, -16); g.restore(); }
+    else if (dd === 'up') { g.save(); g.translate(8, 0); g.rotate(-Math.PI / 2); g.drawImage(pick, -8, -8); g.restore(); }
     else g.drawImage(pick, 0, 0);
   }
   g.restore();
 }
-
-export { ORES };
