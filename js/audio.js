@@ -47,11 +47,7 @@ function noise({ dur = 0.08, freq = 800, q = 1, vol = 0.25, delay = 0, type = 'l
 const note = (i, base = 392) => base * Math.pow(2, PENTA[i % PENTA.length] / 12);
 
 export const sfx = {
-  dig(mat) {
-    if (mat === 'hard') { noise({ dur: 0.07, freq: 1800, q: 2, vol: 0.18, type: 'bandpass' }); tone(170 + Math.random() * 30, { dur: 0.06, type: 'triangle', vol: 0.08 }); }
-    else noise({ dur: 0.09, freq: 520 + Math.random() * 120, vol: 0.26 });
-  },
-  crumble(mat) { noise({ dur: 0.22, freq: mat === 'hard' ? 900 : 420, vol: 0.28 }); tone(110, { dur: 0.12, type: 'sine', vol: 0.12, slide: 0.6 }); },
+  crumble(mat) { if (mat === 'glass') tone(1320, { dur: 0.3, type: 'triangle', vol: 0.08 }); noise({ dur: 0.22, freq: mat === 'hard' || mat === 'glass' ? 900 : 420, vol: 0.28 }); tone(110, { dur: 0.12, type: 'sine', vol: 0.12, slide: 0.6 }); },
   ore(n) { tone(note(n + 2), { dur: 0.35, type: 'triangle', vol: 0.16 }); tone(note(n + 4), { dur: 0.4, type: 'sine', vol: 0.1, delay: 0.07 }); },
   step() { noise({ dur: 0.03, freq: 300, vol: 0.06 }); },
   ladder() { tone(330, { dur: 0.07, type: 'triangle', vol: 0.12 }); tone(262, { dur: 0.08, type: 'triangle', vol: 0.1, delay: 0.06 }); },
@@ -71,6 +67,26 @@ export const sfx = {
   rumble() { noise({ dur: 0.4, freq: 160, vol: 0.3 }); },
   thud(dist) { noise({ dur: 0.25, freq: 200, vol: Math.min(0.5, 0.25 + dist * 0.05) }); tone(70, { dur: 0.25, vol: 0.2, slide: 0.6 }); },
   oil() { [0, 4, 7].forEach((n, i) => tone(note(n, 330), { dur: 0.35, type: 'sine', vol: 0.1, delay: i * 0.05 })); },
+  dig(mat) {
+    if (mat === 'glass') { tone(880 + Math.random() * 200, { dur: 0.08, type: 'triangle', vol: 0.08 }); noise({ dur: 0.05, freq: 3000, q: 3, vol: 0.12, type: 'bandpass' }); return; }
+    if (mat === 'wood') { noise({ dur: 0.06, freq: 700, q: 2, vol: 0.2, type: 'bandpass' }); tone(240, { dur: 0.06, type: 'triangle', vol: 0.08 }); return; }
+    if (mat === 'hard') { noise({ dur: 0.07, freq: 1800, q: 2, vol: 0.18, type: 'bandpass' }); tone(170 + Math.random() * 30, { dur: 0.06, type: 'triangle', vol: 0.08 }); }
+    else noise({ dur: 0.09, freq: 520 + Math.random() * 120, vol: 0.26 });
+  },
+  crit() { tone(1175, { dur: 0.08, type: 'square', vol: 0.05 }); tone(1568, { dur: 0.12, type: 'triangle', vol: 0.07, delay: 0.04 }); },
+  blast() { noise({ dur: 0.5, freq: 300, vol: 0.5 }); tone(60, { dur: 0.4, vol: 0.3, slide: 0.5 }); noise({ dur: 0.3, freq: 2400, vol: 0.12, type: 'highpass', delay: 0.05 }); },
+  hiss() { noise({ dur: 0.9, freq: 5000, q: 1, vol: 0.12, type: 'highpass' }); },
+  boom() { noise({ dur: 0.35, freq: 600, vol: 0.4 }); tone(90, { dur: 0.3, vol: 0.2, slide: 0.5 }); },
+  lava() { for (let i = 0; i < 4; i++) tone(90 + Math.random() * 60, { dur: 0.12, type: 'sine', vol: 0.12, delay: i * 0.12, slide: 1.4 }); },
+  tremor() { noise({ dur: 1.4, freq: 90, vol: 0.45 }); tone(45, { dur: 1.4, vol: 0.25 }); },
+  offer() { [0, 4, 7, 12].forEach((n, i) => tone(note(n, 330), { dur: 0.4, type: 'triangle', vol: 0.09, delay: i * 0.06 })); },
+  boon() { [7, 9, 12].forEach((n, i) => tone(note(n, 392), { dur: 0.35, type: 'sine', vol: 0.12, delay: i * 0.05 })); },
+  curse() { [3, 1, 0].forEach((n, i) => tone(note(n, 147), { dur: 0.5, type: 'sawtooth', vol: 0.05, delay: i * 0.1 })); },
+  gate() { [0, 2, 4, 7, 9, 12].forEach((n, i) => tone(note(n, 262), { dur: 0.5, type: 'triangle', vol: 0.1, delay: i * 0.08 })); },
+  heartHit() { tone(70, { dur: 0.3, vol: 0.3, slide: 0.8 }); tone(140, { dur: 0.2, type: 'triangle', vol: 0.08 }); },
+  heartBreak() { noise({ dur: 1.5, freq: 400, vol: 0.5 }); [0, 4, 7, 12, 16, 19].forEach((n, i) => tone(note(n, 262), { dur: 1.2, type: 'sine', vol: 0.12, delay: 0.3 + i * 0.15 })); },
+  buy() { tone(784, { dur: 0.1, type: 'triangle', vol: 0.1 }); tone(1175, { dur: 0.25, type: 'triangle', vol: 0.1, delay: 0.08 }); },
+  mile() { [0, 4, 7, 12, 7, 12].forEach((n, i) => tone(note(n, 392), { dur: 0.3, type: 'triangle', vol: 0.09, delay: i * 0.08 })); },
   coin() { tone(988, { dur: 0.12, type: 'square', vol: 0.05 }); tone(1319, { dur: 0.25, type: 'square', vol: 0.05, delay: 0.07 }); },
   click() { tone(660, { dur: 0.05, type: 'triangle', vol: 0.07 }); },
 };

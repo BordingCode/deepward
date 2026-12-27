@@ -1,43 +1,67 @@
 // Deepward — boot, input, loop, HUD and panels.
-import { TS, ORES, ORE_KEYS, TILES, BRANCHES, TREE } from './data.js?v=5';
 import {
-  createMeta, createRun, step, serialize, deserialize, nodeState, buyNode, toggleRecall,
-  packCount, depthOf, packFull, addOre,
-} from './world.js?v=5';
-import { buildArt } from './art.js?v=5';
-import { createRenderer } from './render.js?v=5';
-import { sfx, unlockAudio, isMuted, setMuted } from './audio.js?v=5';
+  TS, ORES, ORE_KEYS, TILES, BRANCHES, TREE, BOONS, TAGS, MILESTONES, JOURNAL, LAYERS, TIER_NAMES,
+  SMELT_RATE, HEAT_MAX, GROUND, layerIndex,
+} from './data.js?v=7';
+import {
+  createMeta, nodeState, buyNode, lvl, perks, startOptions, smelt, mergeMeta, affordableCount, boonPool, setHeat, canAfford,
+} from './meta.js?v=7';
+import {
+  createRun, step, toggleRecall, packCount, depthOf, packFull, addOre, pickBoon, rerollOffer, makeOffer,
+  serializeRun, deserializeRun, boonDef, SAVE_VERSION,
+} from './world.js?v=7';
+import { buildArt, buildSurface } from './art.js?v=7';
+import { createRenderer } from './render.js?v=7';
+import { sfx, unlockAudio, isMuted, setMuted } from './audio.js?v=7';
 
-const SAVE_KEY = 'deepward_save_v4';
+const SAVE_KEY = 'deepward_save_v5';
 const STEP = 1 / 60;
 const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 window.__errors = window.__errors || [];
 addEventListener('error', (e) => window.__errors.push(String(e.message || e)));
 addEventListener('unhandledrejection', (e) => window.__errors.push(String(e.reason)));
 
 let meta = createMeta();
-let run = null;           // the current dive (or the last finished one, drawn behind menus)
-let screen = 'title';     // title | play | summary | village
+let run = null;
+let screen = 'title';     // title | play | summary | village | ending
 let R = null;
-let forcedDir = null;     // debug
-let beatT = 0, saveT = 0;
+let forcedDir = null;
+let beatT = 0, saveT = 0, endT = 0;
+let vtab = 'up', btab = 'pick';
 const keys = new Set();
 
 // ---------- save ----------
 function save() {
-  try { localStorage.setItem(SAVE_KEY, JSON.stringify(serialize(meta, run))); } catch (e) { window.__errors.push('save: ' + e.message); }
+  try { localStorage.setItem(SAVE_KEY, JSON.stringify({ v: SAVE_VERSION, meta, run: serializeRun(run) })); } catch (e) { window.__errors.push('save: ' + e.message); }
 }
 function loadSave() {
-  try { return deserialize(JSON.parse(localStorage.getItem(SAVE_KEY))); } catch (e) { return null; }
+  try {
+    const d = JSON.parse(localStorage.getItem(SAVE_KEY));
+    if (!d || d.v !== SAVE_VERSION) return null;
+    const m = mergeMeta(d.meta);
+    return { meta: m, run: deserializeRun(m, d.run) };
+  } catch (e) { window.__errors.push('load: ' + e.message); return null; }
 }
-for (const k of ['deepward_save_v1', 'deepward_save_v2', 'deepward_save_v3']) localStorage.removeItem(k); // older versions can't be continued
+const hadOldSave = ['deepward_save_v1', 'deepward_save_v2', 'deepward_save_v3', 'deepward_save_v4'].some((k) => localStorage.getItem(k));
+for (const k of ['deepward_save_v1', 'deepward_save_v2', 'deepward_save_v3', 'deepward_save_v4']) localStorage.removeItem(k);
+
+function refreshSurface() {
+  const L = (id) => lvl(meta, id);
+  const any = (b) => TREE.some((n) => n.branch === b && L(n.id) > 0);
+  R.surface = buildSurface({
+    smithy: any('pick'), lamps: any('lamp'), store: any('pack'), workshop: any('gear'), shrine: any('boons'),
+    smelter: L('smelter') > 0, rig: L('rig') > 0, waystone: L('way1') > 0, lit: meta.heartBroken,
+  });
+}
 
 // ---------- input ----------
 const KEYMAP = { ArrowLeft: 'left', a: 'left', A: 'left', ArrowRight: 'right', d: 'right', D: 'right', ArrowUp: 'up', w: 'up', W: 'up', ArrowDown: 'down', s: 'down', S: 'down' };
 addEventListener('keydown', (e) => {
   if (KEYMAP[e.key]) { keys.add(KEYMAP[e.key]); e.preventDefault(); unlockAudio(); }
   if ((e.key === 'r' || e.key === 'R' || e.key === ' ') && !e.repeat && screen === 'play') { e.preventDefault(); unlockAudio(); doRecall(); }
+  if (screen === 'play' && run && run.offer && /^[1-4]$/.test(e.key)) { const id = run.offer.cards[+e.key - 1]; if (id) choose(id); }
 });
 addEventListener('keyup', (e) => { if (KEYMAP[e.key]) keys.delete(KEYMAP[e.key]); });
 addEventListener('blur', () => keys.clear());
@@ -45,8 +69,7 @@ addEventListener('blur', () => keys.clear());
 const stick = { active: false, id: null, ox: 0, oy: 0, x: 0, y: 0, moved: false, t0: 0 };
 function bindPointer(canvas) {
   canvas.addEventListener('pointerdown', (e) => {
-    unlockAudio();
-    e.preventDefault();
+    unlockAudio(); e.preventDefault();
     Object.assign(stick, { active: true, id: e.pointerId, ox: e.clientX, oy: e.clientY, x: e.clientX, y: e.clientY, moved: false, t0: performance.now() });
     try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
   });
@@ -86,117 +109,182 @@ function currentDir() {
 let toastTimer = 0;
 function toast(msg, ms = 2800, warn = false) {
   const t = $('#toast');
-  t.textContent = msg; t.classList.add('show'); t.classList.toggle('warn', warn);
+  t.innerHTML = msg; t.classList.add('show'); t.classList.toggle('warn', warn);
   clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), ms);
 }
+const oreDot = (k) => `<i class="dot" style="background:${ORES[k].color};border-color:${ORES[k].shine}"></i>`;
+let lastBoonKey = '';
 function hud() {
   const w = run, p = w.player;
-  const f = p.oil / p.maxOil;
+  const f = Math.max(0, p.oil / p.maxOil);
   $('#oil-fill').style.width = (f * 100).toFixed(1) + '%';
+  $('#oil-num').textContent = p.oil > 0 ? `${Math.ceil(p.oil)} s` : (p.ember > 0 ? `embers ${Math.ceil(p.ember)} s` : '0 s');
   const need = Math.min(1, w.home.needed / p.maxOil);
   const showMark = p.underground && p.state !== 'recall';
   const mark = $('#oil-mark');
   mark.style.display = showMark ? 'block' : 'none';
   if (showMark) mark.style.left = (need * 100).toFixed(1) + '%';
   const margin = p.oil - w.home.needed;
-  $('#oil').classList.toggle('low', showMark && margin < 20);
+  $('#oil').classList.toggle('low', showMark && margin < 15);
   $('#oil').classList.toggle('critical', (showMark && margin < 0) || (p.underground && p.oil <= 0));
-  $('#hearts').textContent = '♥'.repeat(p.hearts) + '♡'.repeat(Math.max(0, p.maxHearts - p.hearts));
-  $('#depth').textContent = depthOf(p.y) + ' m';
+  $('#oil').classList.toggle('hot', w.nearLava && !w.perks.heatShield);
+  $('#hearts').textContent = p.maxHearts > 5 ? `♥ ${Math.max(0, p.hearts)}/${p.maxHearts}` : '♥'.repeat(Math.max(0, p.hearts)) + '♡'.repeat(Math.max(0, p.maxHearts - p.hearts));
+  const d = depthOf(p.y);
+  $('#depth').textContent = d + ' m';
+  $('#layer').textContent = p.y < GROUND ? 'Surface' : LAYERS[layerIndex(p.y - GROUND)].name;
   $('#pack').textContent = `${packCount(w.pack.slots)}/${w.pack.max}`;
   $('#pack-box').classList.toggle('full', packFull(w));
-  const haul = w.pack.slots.map((s) => `<span style="color:${ORES[s.ore].shine}">●</span>${s.n}`).join(' ');
+  const haul = w.pack.slots.map((s) => `${oreDot(s.ore)}${s.n}`).join(' ');
   if ($('#haul').innerHTML !== haul) $('#haul').innerHTML = haul || '<span class="dim">empty</span>';
-  const canGo = screen === 'play' && p.underground && !w.done;
+  const bk = JSON.stringify(w.boons) + w.hardhat;
+  if (bk !== lastBoonKey) {
+    lastBoonKey = bk;
+    $('#boonbar').innerHTML = Object.entries(w.boons).filter(([, n]) => n).map(([id, n]) => {
+      const b = boonDef(id);
+      return `<span class="bchip" style="--c:${TAGS[b.tag]}">${esc(b.name)}${n > 1 ? ' ×' + n : ''}</span>`;
+    }).join('');
+  }
+  const canGo = screen === 'play' && p.underground && !w.done && !w.offer && p.state !== 'ending';
   const rb = $('#reel-btn');
   rb.classList.toggle('show', canGo);
   const charging = p.state === 'recall';
   rb.classList.toggle('held', charging);
-  rb.classList.toggle('urgent', canGo && !charging && margin < 20);
+  rb.classList.toggle('urgent', canGo && !charging && margin < 15);
   rb.style.setProperty('--charge', charging ? (p.recall / p.recallDur).toFixed(3) : 0);
   if (canGo) {
     $('#reel-main').textContent = charging ? `Teleporting… ${Math.max(0, p.recallDur - p.recall).toFixed(1)} s` : '⇡ Return home';
     $('#reel-sub').textContent = charging ? 'Tap to cancel' : `Charges for ${w.home.time.toFixed(1)} s · keep still`;
   }
-  $('#hint').classList.toggle('show', screen === 'play' && !p.underground && meta.stats.runs === 0 && !w.done);
+  $('#hint').classList.toggle('show', screen === 'play' && !p.underground && meta.stats.runs === 0 && !w.done && !w.offer);
+}
+
+// ---------- boon offers ----------
+const OFFER_TEXT = {
+  depth: ['10 m deeper!', 'Pick a boon. It lasts for this dive only.'],
+  crate: ['A relic crate!', 'Something old and useful inside. Pick one.'],
+  gate: ['Through the gate!', 'The gate blessing gives you a boon.'],
+  start: ['A blessed start', 'Pick a boon before you dive.'],
+};
+function showOffer() {
+  const o = run.offer;
+  const [title, sub] = OFFER_TEXT[o.kind] || OFFER_TEXT.depth;
+  $('#offer-title').textContent = title;
+  $('#offer-sub').textContent = sub;
+  $('#offer-cards').innerHTML = o.cards.map((id, i) => {
+    const b = boonDef(id), held = run.boons[id] | 0;
+    return `<button class="boon ${b.curse ? 'curse' : ''}" data-boon="${id}" style="--c:${TAGS[b.tag]}">
+      <span class="tag">${b.curse ? '☠ Cursed' : b.tag}</span><b>${esc(b.name)}${held ? ` <small>(you have ${held})</small>` : ''}</b><span class="bd">${esc(b.desc)}</span><kbd>${i + 1}</kbd></button>`;
+  }).join('');
+  for (const el of document.querySelectorAll('[data-boon]')) el.onclick = () => choose(el.dataset.boon);
+  const rr = $('#offer-reroll');
+  rr.style.display = run.rerolls > 0 ? 'block' : 'none';
+  rr.textContent = `Reroll (${run.rerolls} left)`;
+  show('offer', true);
+}
+function choose(id) {
+  unlockAudio();
+  if (!run || !run.offer) return;
+  if (pickBoon(run, id)) { boonDef(id).curse ? sfx.curse() : sfx.boon(); handleEvents(); }
 }
 
 // ---------- events from the sim ----------
+const MAT_COLS = { soft: ['#82573a', '#56351f', '#9a7656'], hard: ['#8a8f9c', '#5b5f6b', '#727786'], glass: ['#9ad8f0', '#5a8ac0', '#e8fbff'], wood: ['#9a6a36', '#5a3a1e', '#ffd24a'] };
 function handleEvents() {
   const w = run;
   for (const e of w.events) {
+    const wx = (e.x ?? 0) * TS + 8, wy = (e.y ?? 0) * TS + 8;
     switch (e.type) {
       case 'dig_hit': {
-        sfx.dig(TILES[e.tile].mat);
-        R.shake = Math.max(R.shake, 0.25);
-        const soft = TILES[e.tile].mat === 'soft';
-        R.burst(e.x * TS + 8, e.y * TS + 8, soft ? ['#82573a', '#56351f'] : ['#8a8f9c', '#474a55'], 3, 40);
+        const mat = TILES[e.tile].mat || 'hard';
+        sfx.dig(mat);
+        R.shake = Math.max(R.shake, e.crit ? 0.8 : 0.25);
+        R.burst(wx, wy, MAT_COLS[mat], 3, 40);
+        if (e.crit) { sfx.crit(); R.floater(wx, wy - 6, 'CRIT!', '#ffe14a'); }
         break;
       }
+      case 'dig_start':
+        if (e.hits >= 25 && !w.cool.toohard) { w.cool.toohard = 1; toast(`This rock takes <b>${e.hits} hits</b>. Your pick is too weak this deep: upgrade it in the village.`, 3500, true); }
+        break;
       case 'dug': {
         const def = TILES[e.tile];
         sfx.crumble(def.mat);
-        const cols = def.mat === 'soft' ? ['#82573a', '#56351f', '#9a7656'] : ['#8a8f9c', '#5b5f6b', '#727786'];
+        const cols = (MAT_COLS[def.mat] || MAT_COLS.hard).slice();
         if (e.ore) cols.push(ORES[e.ore].color, ORES[e.ore].shine);
-        R.burst(e.x * TS + 8, e.y * TS + 8, cols, 12, 70);
-        if (e.ore && e.kept) { sfx.ore(ORES[e.ore].note); R.floater(e.x * TS + 8, e.y * TS + 4, `+${e.n} ${ORES[e.ore].name}`, ORES[e.ore].shine); }
-        if (e.ore && !e.kept) R.floater(e.x * TS + 8, e.y * TS + 4, 'pack full', '#ff9a7a');
-        if (e.oil) { sfx.oil(); R.floater(e.x * TS + 8, e.y * TS + 4, `+${Math.round(e.oil * 1.1)} s light`, '#ffd27a'); }
+        R.burst(wx, wy, cols, e.ore ? 16 : 10, e.ore ? 90 : 70);
+        if (e.ore && e.n) { sfx.ore(ORES[e.ore].note); R.floater(wx, wy - 4, `+${e.n} ${ORES[e.ore].name}`, ORES[e.ore].shine, e.n > 1); }
+        if (e.ore && e.lost) R.floater(wx, wy + 6, 'pack full!', '#ff9a7a');
+        if (e.oil) { sfx.oil(); R.floater(wx, wy - 4, `+${Math.round(e.oil)} s light`, '#ffd27a'); }
         break;
       }
+      case 'blast': sfx.blast(); R.shake = 3; R.burst(wx, wy, ['#ffd24a', '#ff8a3a', '#fff4c0', '#aa4a2a'], 30, 140); R.flash = 0.25; R.flashCol = '255,200,120'; break;
+      case 'magnet': R.burst(wx, wy, ['#ffd24a', '#fff'], 4, 30); break;
       case 'land':
         sfx.land(e.dmg);
-        if (e.dmg) { R.shake = 2; R.floater(e.x * TS + 8, e.y * TS, '−' + '♥'.repeat(e.dmg), '#ff6a6a'); }
+        if (e.dmg) { R.shake = 2; R.floater(wx, wy - 8, '−' + '♥'.repeat(e.dmg), '#ff6a6a'); }
+        break;
+      case 'hurt':
+        if (e.reason === 'gas' || e.reason === 'lava') { R.floater(wx, wy - 8, '−♥', '#ff6a6a'); R.shake = 2; sfx.land(1); }
+        R.flash = 0.3; R.flashCol = '255,60,60';
         break;
       case 'no_climb': sfx.nope(); toast('Too high to climb. Dig steps, or tap Return home.'); break;
       case 'creak': sfx.creak(TILES[e.tile].mat); break;
       case 'rock_drop': sfx.rumble(); R.shake = Math.max(R.shake, 0.6); break;
       case 'rock_land':
         sfx.thud(e.dist); R.shake = Math.max(R.shake, e.dist > 2 ? 1.6 : 0.9);
-        R.burst(e.x * TS + 8, e.y * TS + 14, TILES[e.tile].mat === 'soft' ? ['#a08c76', '#5a4a3c'] : ['#7a7f8c', '#4a4d58'], 10, 50);
+        R.burst(wx, wy + 6, ['#a08c76', '#5a4a3c', '#7a7f8c'], 10, 50);
         break;
       case 'rock_hit':
         sfx.land(e.dmg || 1); R.shake = 2.5;
-        R.burst(e.x * TS + 8, e.y * TS + 8, ['#a4a9b6', '#5e6270', '#c4b29a'], 16, 90);
-        R.floater(e.x * TS + 8, e.y * TS, e.dmg ? '−' + '♥'.repeat(e.dmg) : 'helmet!', e.dmg ? '#ff6a6a' : '#e9d3a6');
+        R.burst(wx, wy, ['#a4a9b6', '#5e6270', '#c4b29a'], 16, 90);
+        R.floater(wx, wy - 8, e.dmg ? '−' + '♥'.repeat(e.dmg) : e.note === 'eater' ? '+6 s light' : e.note === 'hardhat' ? 'hard hat!' : 'helmet!', e.dmg ? '#ff6a6a' : '#e9d3a6');
         break;
+      case 'gas_hiss': sfx.hiss(); toast('Gas! Your lamp set it hissing. Get away before it burns!', 2600, true); break;
+      case 'gas_boom': if (Math.random() < 0.4) sfx.boom(); R.shake = Math.max(R.shake, 2); R.burst(wx, wy, ['#e8ff8a', '#ffd24a', '#9ae88a'], 8, 80); break;
+      case 'lava_warn': sfx.lava(); R.floater(wx, wy - 6, 'lava!', '#ffb02a'); break;
+      case 'lava_block': sfx.nope(); toast('Lava! Walking onto it burns you.'); break;
+      case 'tremor_warn': sfx.tremor(); R.shake = 1.5; toast('The mine is shaking! Rocks above you will fall.', 2500, true); break;
+      case 'tremor': R.shake = 4; sfx.rumble(); break;
       case 'recall_start': sfx.reel(); break;
       case 'recall_cancel': sfx.click(); break;
       case 'recall_falling': sfx.nope(); break;
-      case 'teleport': sfx.surface(); R.flash = 1; R.cam.init = false; break;
+      case 'teleport': sfx.surface(); R.flash = 1; R.flashCol = '220,245,255'; R.cam.init = false; break;
       case 'hop': sfx.step(); break;
-      case 'lantern':
-        sfx.oil(); R.floater(e.x * TS + 8, e.y * TS, `+${Math.round(e.oil * 1.1)} s light`, '#ffd27a');
-        break;
-      case 'need_pick': sfx.nope(); toast('Deeprock! You need the Tempered pick from the skill tree.'); break;
-      case 'too_deep': sfx.nope(); toast('Something solid blocks the way deeper down… (coming in a later update)'); break;
+      case 'lantern': sfx.oil(); R.floater(wx, wy - 8, `+${Math.round(e.oil)} s light`, '#ffd27a'); break;
+      case 'gate': sfx.nope(); toast(`Gate rock. You need the <b>${e.needName.replace(' pick', ' pick head')}</b> (Pick upgrades) to break it.`, 3500); break;
+      case 'gate_through': sfx.gate(); toast(`You broke through into <b>${e.layer}</b>!`, 3500); R.floater(w.player.x * TS + 8, w.player.y * TS - 16, e.layer.toUpperCase(), '#ffe9a0', true); break;
+      case 'bottom': sfx.nope(); toast('Solid bedrock. Nothing is deeper than this.'); break;
       case 'bump': sfx.nope(); break;
       case 'pack_full': toast('Your pack is full. Go home to store your ore!'); break;
       case 'go_soon': sfx.low(); toast('Your lamp is getting low. Think about going home.'); break;
       case 'must_go': sfx.low(); toast('Return home NOW, or the lamp dies while the teleport charges!', 3500, true); break;
       case 'ember': sfx.low(); toast('The oil is gone. The wick is glowing on embers…', 3500, true); break;
-      case 'home':
-        save();
-        setTimeout(() => showSummary(e), 500);
-        break;
-      case 'faint':
-        sfx.faint(); save();
-        setTimeout(() => showSummary(e), 800);
-        break;
+      case 'offer': sfx.offer(); break;
+      case 'boon': { const b = boonDef(e.id); R.floater(w.player.x * TS + 8, w.player.y * TS - 10, b.name, TAGS[b.tag]); break; }
+      case 'reroll': sfx.click(); break;
+      case 'no_boons': R.floater(w.player.x * TS + 8, w.player.y * TS - 10, '+8 s light', '#ffd27a'); break;
+      case 'second_wind': sfx.recover(); R.flash = 0.8; R.flashCol = '255,240,180'; toast('Second wind! 12 seconds of light. Go home!', 3500, true); break;
+      case 'heart_hit': sfx.heartHit(); R.shake = 2; R.burst(wx, wy, ['#ff6a8a', '#ffc0d4', '#e02a5a'], 10, 80); break;
+      case 'heart_break': sfx.heartBreak(); R.flash = 1; R.flashCol = '255,230,240'; R.shake = 6; R.burst(wx, wy, ['#ff6a8a', '#ffc0d4', '#fff'], 60, 200); toast('The Heart is broken. Light floods the mine…', 3000); break;
+      case 'home': save(); setTimeout(() => showSummary(e), 500); break;
+      case 'ending': save(); setTimeout(() => startEnding(e), 300); break;
+      case 'faint': sfx.faint(); save(); setTimeout(() => showSummary(e), 800); break;
     }
   }
   w.events.length = 0;
 }
 
-
 // ---------- screens ----------
-function show(id) {
+function show(id, keepHud = false) {
   for (const el of document.querySelectorAll('.panel')) el.classList.toggle('open', el.id === id);
-  $('#hud').classList.toggle('on', id === null);
+  $('#hud').classList.toggle('on', id === null || keepHud);
 }
 function startPlay() { screen = 'play'; show(null); }
-function newDive() {
-  run = createRun(meta); R.cam.init = false; save(); startPlay();
+function newDive(start = meta.start) {
+  const opts = startOptions(meta);
+  if (!opts.includes(start)) start = 0;
+  run = createRun(meta, { start });
+  R.cam.init = false; lastBoonKey = '';
+  save(); startPlay();
 }
 
 function renderTitle() {
@@ -206,82 +294,181 @@ function renderTitle() {
   else if (meta.stats.runs > 0) btns.push('<button id="b-village" class="big">To the village</button>');
   else btns.push('<button id="b-start" class="big">Start digging</button>');
   if (meta.stats.runs > 0 || midRun) btns.push('<button id="b-reset" class="ghost big">Start over</button>');
-  $('#title-btns').innerHTML = btns.join('');
+  $('#title-btns').innerHTML = btns.join('') + (hadOldSave && meta.stats.runs === 0 ? '<p class="tip">Deepward was rebuilt from the ground up, so old saves start fresh.</p>' : '');
   const on = (id, fn) => { const b = $(id); if (b) b.onclick = () => { unlockAudio(); sfx.click(); fn(); }; };
   on('#b-continue', () => { R.cam.init = false; startPlay(); });
   on('#b-village', () => renderVillage());
-  on('#b-start', () => newDive());
+  on('#b-start', () => newDive(0));
   on('#b-reset', () => {
-    if (!confirm('Start over? All stored ore and skills will be lost.')) return;
-    meta = createMeta(); run = null; save(); newDive();
+    if (!confirm('Start over? All stored ore, upgrades and milestones will be lost.')) return;
+    meta = createMeta(); run = null; refreshSurface(); save(); newDive(0);
   });
   screen = 'title'; show('title');
 }
 
+const BONUS_TEXT = (b) => Object.entries(b).map(([k, v]) => ({ oil: `+${v} s light`, power: `+${Math.round(v * 100)}% power`, speed: `+${Math.round(v * 100)}% speed`, pack: `+${v} pack` }[k])).join(', ');
+function nearestBuy() {
+  // the upgrade you're closest to affording
+  let best = null;
+  for (const n of TREE) {
+    const s = nodeState(meta, n.id);
+    if (s.state !== 'poor') continue;
+    const short = Object.entries(s.cost).reduce((a, [k, v]) => a + Math.max(0, v - (meta.ore[k] | 0)), 0);
+    if (!best || short < best.short) best = { n, s, short };
+  }
+  return best;
+}
 function showSummary(e) {
   screen = 'summary';
   $('#toast').classList.remove('show');
   let html;
-  if (e.kind === 'home') {
+  if (e.kind !== 'faint') {
     const list = e.haul.length
       ? e.haul.map((s) => `<span class="ore" style="--c:${ORES[s.ore].color};--s:${ORES[s.ore].shine}">${ORES[s.ore].name} ×${s.n}</span>`).join('')
       : '<span class="dim">Empty pack.</span>';
     html = `<h2>Back in the daylight</h2>
-      <p class="why">You went ${e.depth} m deep and came home safe.</p>
+      <p class="why">You went ${e.depth} m deep and brought home <b>${e.count} ore</b>.</p>
       <div class="items">${list}</div>
-      <p class="tip">${e.count ? 'The ore goes into the village store. Spend it on upgrades.' : ''}</p>`;
+      ${e.rig ? `<p class="tip">The drill rig brought <b>${e.rig.n} ${ORES[e.rig.ore].name}</b> too.</p>` : ''}`;
   } else {
     const why = {
       oil: `Your lamp went out ${e.depth} m down.`,
       fall: `You fell ${e.dist} m and blacked out.`,
       rock: `Falling rock knocked you out ${e.depth} m down.`,
+      gas: `A gas pocket burned you ${e.depth} m down.`,
+      lava: `The lava was too hot, ${e.depth} m down.`,
     }[e.reason] || 'You fainted.';
     const tip = {
       fall: 'Falls of 3 m or more hurt. Look before you step into a cave.',
       rock: 'Loose rock creaks and drips dust for a second before it falls. When you hear it, step aside.',
       oil: 'Tap Return home before the oil reaches the white marker on the bar. The marker is the oil the teleport burns while it charges, and it grows the deeper you go.',
+      gas: 'Green gas hisses for a second when your lamp comes near, then burns. Back away from it, or break into it from a distance.',
+      lava: 'Lava waits a moment before it flows into a tunnel you open. Watch for the bubbling and get clear.',
     }[e.reason] || '';
     html = `<h2>You fainted</h2>
       <p class="why">${why}</p>
       <p class="tip">${tip}</p>
       <p class="gone">${e.count ? `Your pack is lost: <b>${e.count} ore</b>.` : 'Your pack was empty, so nothing was lost.'}</p>`;
   }
+  const recs = [];
+  if (e.rec && e.rec.deepest) recs.push(`New deepest: <b>${meta.stats.deepest} m</b>`);
+  if (e.rec && e.rec.haul && e.count > 0) recs.push(`Biggest haul: <b>${e.count} ore</b>`);
+  if (recs.length) html += `<div class="recs">${recs.map((r) => `<span>★ ${r}</span>`).join('')}</div>`;
+  if (e.miles && e.miles.length) {
+    sfx.mile();
+    html += e.miles.map((id) => {
+      const m = MILESTONES.find((x) => x.id === id), page = MILESTONES.indexOf(m);
+      return `<div class="mile"><b>✓ ${esc(m.name)}</b>${BONUS_TEXT(m.bonus) ? `<span>Bonus: ${BONUS_TEXT(m.bonus)}</span>` : ''}<blockquote>“${esc(JOURNAL[page])}”<cite>— Mara's journal, page ${page + 1}</cite></blockquote></div>`;
+    }).join('');
+  }
+  const n = affordableCount(meta);
+  if (n) html += `<p class="afford">You can buy <b>${n} upgrade${n > 1 ? 's' : ''}</b> now.</p>`;
+  else {
+    const nb = nearestBuy();
+    if (nb) html += `<p class="tip">Next: <b>${esc(nb.n.name)}</b> needs ${Object.entries(nb.s.cost).filter(([k, v]) => (meta.ore[k] | 0) < v).map(([k, v]) => `${v - (meta.ore[k] | 0)} more ${ORES[k].name}`).join(' and ')}.</p>`;
+  }
   $('#summary-body').innerHTML = html;
   show('summary');
 }
 
-const oreChip = (k, n, need) => `<span class="orechip ${need !== undefined && (meta.ore[k] | 0) < need ? 'short' : ''}"><i style="background:${ORES[k].color};border-color:${ORES[k].shine}"></i>${need !== undefined ? need : n}<small>${ORES[k].name}</small></span>`;
 const costHtml = (cost) => Object.entries(cost).map(([k, n]) => {
   const have = meta.ore[k] | 0;
-  return `<span class="cost ${have < n ? 'short' : ''}"><i style="background:${ORES[k].color};border-color:${ORES[k].shine}"></i>${n} ${ORES[k].name}<em>(${have})</em></span>`;
+  return `<span class="cost ${have < n ? 'short' : ''}">${oreDot(k)}${n} ${ORES[k].name}<em>(${have})</em></span>`;
 }).join('');
+const fmt = (n) => (n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 1e4 ? (n / 1e3).toFixed(1) + 'k' : String(n));
 
 function doRecall() { if (run && toggleRecall(run)) handleEvents(); }
 
+function renderStore() {
+  const seen = (k) => (meta.ore[k] | 0) > 0 || (meta.stats.got[k] | 0) > 0;
+  const unseen = ORE_KEYS.filter((k) => !seen(k)).length;
+  $('#store').innerHTML = `<div class="store">${ORE_KEYS.filter(seen).map((k) => `<span class="orechip">${oreDot(k)}${fmt(meta.ore[k] | 0)}<small>${ORES[k].name}</small></span>`).join('')}${unseen ? `<span class="orechip unknown">+${unseen} more ore${unseen > 1 ? 's' : ''} deeper down</span>` : ''}</div>`;
+}
+
+function renderUpgrades() {
+  const tabs = BRANCHES.map((b) => {
+    const n = TREE.filter((x) => x.branch === b.id && nodeState(meta, x.id).state === 'buy').length;
+    return `<button data-branch="${b.id}" class="${btab === b.id ? 'on' : ''}"><span>${b.icon}</span>${b.name}${n ? `<i class="badge">${n}</i>` : ''}</button>`;
+  }).join('');
+  const b = BRANCHES.find((x) => x.id === btab);
+  const pk = perks(meta);
+  const summary = {
+    pick: `${TIER_NAMES[pk.tier]} · power ${(TIER_MUL_LOCAL[pk.tier] * pk.powerMul).toFixed(1)} · ${(4 * pk.speedMul).toFixed(1)} hits/s`,
+    lamp: `${pk.maxOil} s of light`,
+    pack: `Carries ${pk.packMax} ore`,
+    gear: `${pk.hearts} hearts${pk.way ? ` · start as deep as ${startOptions(meta).slice(-1)[0]} m` : ''}`,
+    boons: `${boonPool(meta).filter((x) => !x.curse).length} boons in the pool · ${pk.cards} cards per offer`,
+  }[btab];
+  const depthOf = (n) => { let d = 0, c = n; while (c.req) { d++; c = TREE.find((x) => x.id === c.req); } return Math.min(d, 3); };
+  const nodes = TREE.filter((n) => n.branch === btab).map((n) => {
+    const s = nodeState(meta, n.id);
+    const pips = n.costs.length > 1 ? `<span class="pips">${n.costs.map((_, i) => `<i class="${i < s.level ? 'on' : ''}"></i>`).join('')}</span>` : (s.level ? '<span class="owned">✓ owned</span>' : '');
+    let btn;
+    if (s.state === 'max') btn = n.costs.length > 1 ? '<button disabled>Max</button>' : '';
+    else if (s.state === 'locked') btn = '<button disabled class="lock">Locked</button>';
+    else btn = `<button data-buy="${n.id}" ${s.state === 'poor' ? 'disabled' : ''}>${s.level ? 'Upgrade' : 'Buy'}</button>`;
+    const sub = s.state === 'locked' ? `Needs ${esc(s.needs)}` : esc(n.desc(s.level));
+    const price = s.state === 'max' || s.state === 'locked' ? '' : `<span class="price">${costHtml(s.cost)}</span>`;
+    return `<div class="node ${s.state}" style="--ind:${depthOf(n)}"><div class="nt"><b>${esc(n.name)}</b>${pips}<small>${sub}</small>${price}</div>${btn}</div>`;
+  }).join('');
+  return `<div class="btabs">${tabs}</div><p class="blurb">${esc(b.blurb)}<br><b>${esc(summary)}</b></p><div class="tree">${nodes}</div>`;
+}
+const TIER_MUL_LOCAL = [1, 3, 9, 27, 81];
+
+function renderTown() {
+  const miles = MILESTONES.map((m, i) => `<li class="${meta.miles[m.id] ? 'done' : ''}"><span>${meta.miles[m.id] ? '✓' : '○'}</span><div><b>${esc(m.name)}</b>${BONUS_TEXT(m.bonus) ? `<small>${BONUS_TEXT(m.bonus)}</small>` : ''}</div></li>`).join('');
+  const pages = MILESTONES.map((m, i) => (meta.miles[m.id] ? `<details><summary>Page ${i + 1}</summary><p>${esc(JOURNAL[i])}</p></details>` : '')).join('');
+  let smelter = '';
+  if (lvl(meta, 'smelter')) {
+    smelter = `<h3>Smelter</h3><p class="tip">Turn ${SMELT_RATE} of an ore into 1 of the next ore.</p><div class="smelt">${ORE_KEYS.slice(0, -1).map((k, i) =>
+      `<button data-smelt="${k}" ${(meta.ore[k] | 0) < SMELT_RATE ? 'disabled' : ''}>${SMELT_RATE} ${ORES[k].name} → 1 ${ORES[ORE_KEYS[i + 1]].name}</button>`).join('')}</div>`;
+  }
+  let heat = '';
+  if (meta.heatMax > 0) {
+    heat = `<h3>Heat</h3><p class="tip">Harder mines: tougher rock, faster lamp, more hazards, but more ore. Break the Heart at a Heat level to earn its badge.</p><div class="heat">${Array.from({ length: Math.min(HEAT_MAX, meta.heatMax) + 1 }, (_, h) =>
+      `<button data-heat="${h}" class="${meta.heat === h ? 'on' : ''}">${h === 0 ? 'Normal' : 'Heat ' + h}${meta.badges[h] ? ' 🏅' : ''}</button>`).join('')}</div>`;
+  }
+  const st = meta.stats;
+  return `<h3>Milestones</h3><ul class="miles">${miles}</ul>
+    ${pages ? `<h3>Mara's journal</h3><div class="journal">${pages}</div>` : ''}
+    ${smelter}${heat}
+    <p class="stats">Deepest: <b>${st.deepest} m</b> · Dives: ${st.runs} · Fainted: ${st.faints} · Best haul: ${st.bestHaul} · Played: ${Math.round(st.playTime / 60)} min</p>`;
+}
+
 function renderVillage() {
   screen = 'village';
-  const branch = (b) => {
-    const nodes = TREE.filter((n) => n.branch === b.id).map((n) => {
-      const s = nodeState(meta, n.id);
-      const pips = n.costs.map((_, i) => `<i class="${i < s.level ? 'on' : ''}"></i>`).join('');
-      let btn;
-      if (s.state === 'max') btn = '<button disabled>Max</button>';
-      else if (s.state === 'locked') btn = '<button disabled class="lock">Locked</button>';
-      else btn = `<button data-buy="${n.id}" ${s.state === 'poor' ? 'disabled' : ''}>${s.level ? 'Upgrade' : 'Build'}</button>`;
-      const sub = s.state === 'locked' ? `Needs ${s.needs}${s.needsLevel > 1 ? ' level ' + s.needsLevel : ''}` : n.desc(s.level);
-      const price = s.state === 'max' ? '' : `<span class="price">${costHtml(s.cost)}</span>`;
-      return `<div class="node ${s.state}"><div class="nt"><b>${n.name}</b><span class="pips">${pips}</span><small>${sub}</small>${price}</div>${btn}</div>`;
-    }).join('');
-    return `<section class="branch"><h3><span>${b.icon}</span>${b.name}</h3>${nodes}</section>`;
-  };
-  $('#village-body').innerHTML = `
-    <div class="store"><h3>Ore store</h3><div>${ORE_KEYS.map((k) => oreChip(k, meta.ore[k] | 0)).join('')}</div></div>
-    <p class="stats">Deepest: <b>${meta.stats.deepest} m</b> · Dives: ${meta.stats.runs} · Fainted: ${meta.stats.faints}</p>
-    <div class="tree">${BRANCHES.map(branch).join('')}</div>`;
+  renderStore();
+  for (const b of document.querySelectorAll('#vtabs button')) b.classList.toggle('on', b.dataset.tab === vtab);
+  $('#village-body').innerHTML = vtab === 'up' ? renderUpgrades() : renderTown();
+  for (const b of document.querySelectorAll('[data-branch]')) b.onclick = () => { sfx.click(); btab = b.dataset.branch; renderVillage(); };
   for (const b of document.querySelectorAll('[data-buy]')) b.onclick = () => {
-    if (buyNode(meta, b.dataset.buy)) { sfx.coin(); save(); renderVillage(); }
+    if (buyNode(meta, b.dataset.buy)) { sfx.buy(); refreshSurface(); save(); renderVillage(); }
   };
+  for (const b of document.querySelectorAll('[data-smelt]')) b.onclick = () => { if (smelt(meta, b.dataset.smelt)) { sfx.coin(); save(); renderVillage(); } };
+  for (const b of document.querySelectorAll('[data-heat]')) b.onclick = () => { setHeat(meta, +b.dataset.heat); sfx.click(); save(); renderVillage(); };
+  const opts = startOptions(meta);
+  if (!opts.includes(meta.start)) meta.start = 0;
+  $('#start-pick').innerHTML = opts.length > 1 ? `<span>Start at:</span>${opts.map((d) => `<button data-start="${d}" class="${meta.start === d ? 'on' : ''}">${d === 0 ? 'Surface' : d + ' m'}</button>`).join('')}` : '';
+  for (const b of document.querySelectorAll('[data-start]')) b.onclick = () => { meta.start = +b.dataset.start; sfx.click(); save(); renderVillage(); };
+  $('#village-go').textContent = `Start a new dive ⇣${meta.heat ? ` (Heat ${meta.heat})` : ''}`;
   show('village');
+}
+
+// ---------- the ending ----------
+function startEnding(e) {
+  screen = 'ending'; endT = 0; R.parts.length = 0;
+  refreshSurface();
+  const st = meta.stats;
+  const first = !meta.endingSeen;
+  meta.endingSeen = true; save();
+  $('#ending-text').innerHTML = `
+    <p class="e1">“${esc(JOURNAL[JOURNAL.length - 1])}”</p>
+    <h1 class="e2">${first ? 'THE END' : 'THE HEART, AGAIN'}</h1>
+    <p class="e3">${e.heat ? `Heat ${e.heat} beaten! 🏅<br>` : ''}${st.runs} dives · ${st.faints} faints · ${Math.max(1, Math.round(st.playTime / 60))} minute${Math.round(st.playTime / 60) > 1 ? 's' : ''}</p>
+    <p class="e4">${meta.heatMax > (e.heat || 0) ? `<b>Heat ${Math.min(HEAT_MAX, (e.heat || 0) + 1)}</b> is unlocked: tougher mines, more ore. Find it in the village under Milestones.` : 'Every Heat level beaten. You are the deepest miner Deepward has ever known.'}<br>Thank you for playing.</p>
+    <button id="ending-next" class="big">Back to the village</button>`;
+  $('#ending-next').onclick = () => { sfx.click(); showSummary(e); };
+  show('ending');
 }
 
 function wire() {
@@ -290,6 +477,8 @@ function wire() {
   rb.addEventListener('contextmenu', (e) => e.preventDefault());
   $('#summary-next').onclick = () => { sfx.click(); renderVillage(); };
   $('#village-go').onclick = () => { unlockAudio(); sfx.click(); newDive(); };
+  $('#offer-reroll').onclick = () => { if (run && rerollOffer(run)) { handleEvents(); showOffer(); } };
+  for (const b of document.querySelectorAll('#vtabs button')) b.onclick = () => { sfx.click(); vtab = b.dataset.tab; renderVillage(); };
   const mute = $('#mute-btn');
   const setIcon = () => { mute.textContent = isMuted() ? '🔇' : '🔊'; mute.classList.toggle('off', isMuted()); };
   mute.onclick = () => { setMuted(!isMuted()); setIcon(); };
@@ -298,8 +487,16 @@ function wire() {
 }
 
 // ---------- loop ----------
+let offerShown = null;
 function update(dt) {
+  if (screen === 'ending') { endT += dt; return; }
   if (screen !== 'play' || !run) return;
+  if (run.offer) {
+    if (offerShown !== run.offer) { offerShown = run.offer; showOffer(); }
+    return;
+  }
+  if (offerShown) { offerShown = null; show(null); }
+  meta.stats.playTime += dt;
   step(run, dt, currentDir());
   handleEvents();
   const p = run.player;
@@ -317,7 +514,11 @@ function frame(now) {
   let n = 0;
   while (acc >= STEP && n < 8) { update(STEP); acc -= STEP; n++; }
   if (n >= 8) acc = 0;
-  if (run) {
+  if (screen === 'ending') {
+    R.drawEnding(endT);
+    const el = $('#ending-text');
+    el.dataset.stage = endT > 9 ? 4 : endT > 7 ? 3 : endT > 5 ? 2 : endT > 2.5 ? 1 : 0;
+  } else if (run) {
     R.stick = stick;
     R.draw(run, dt);
     if (screen === 'play') hud();
@@ -334,17 +535,22 @@ function boot() {
   wire();
   const loaded = loadSave();
   if (loaded) { meta = loaded.meta; run = loaded.run; }
-  if (!run) { run = createRun(meta); run.done = { kind: 'backdrop' }; } // scenery behind the menus
+  refreshSurface();
+  if (!run) { run = createRun(meta, { start: 0 }); run.done = { kind: 'backdrop' }; }
   renderTitle();
   document.addEventListener('visibilitychange', () => { if (document.hidden) save(); });
   requestAnimationFrame(frame);
   window.__dw = {
     get run() { return run; }, get meta() { return meta; }, get screen() { return screen; },
-    tp(x, y) { const p = run.player; p.x = p.rx = x; p.y = p.ry = y; p.state = 'idle'; },
-    give(ore, n = 1) { for (let i = 0; i < n; i++) addOre(run, ore); },
-    oil(v) { run.player.oil = v; }, store(o) { Object.assign(meta.ore, o); }, recall() { doRecall(); },
-    hold(dir) { forcedDir = dir; },
-    state() { const p = run.player; return { screen, x: p.x, y: p.y, depth: depthOf(p.y), state: p.state, oil: +p.oil.toFixed(1), needed: +run.home.needed.toFixed(1), recall: +run.home.time.toFixed(1), hearts: p.hearts, store: { ...meta.ore }, pack: packCount(run.pack.slots), done: run.done && run.done.kind }; },
+    tp(x, y) { const p = run.player; p.x = p.rx = x; p.y = p.ry = y; p.state = 'idle'; p.underground = y >= GROUND; R.cam.init = false; },
+    give(ore, n = 1) { addOre(run, ore, n); },
+    oil(v) { run.player.oil = v; }, store(o) { for (const [k, v] of Object.entries(o)) meta.ore[k] = (meta.ore[k] | 0) + v; save(); if (screen === 'village') renderVillage(); },
+    recall() { doRecall(); }, hold(dir) { forcedDir = dir; },
+    unlock(all = true) { for (const n of TREE) meta.tree[n.id] = all ? n.costs.length : 0; refreshSurface(); save(); },
+    offer(kind = 'depth') { makeOffer(run, kind); },
+    heart() { const h = run.heartPos; this.tp(h.x - 3, h.y + 2); },
+    village() { renderVillage(); },
+    state() { const p = run.player; return { screen, x: p.x, y: p.y, depth: depthOf(p.y), state: p.state, oil: +p.oil.toFixed(1), needed: +run.home.needed.toFixed(1), hearts: p.hearts, store: { ...meta.ore }, pack: packCount(run.pack.slots), boons: { ...run.boons }, offer: run.offer && run.offer.cards, done: run.done && run.done.kind, power: +run.s.power.toFixed(2) }; },
   };
   document.body.classList.add('booted');
 }

@@ -1,19 +1,21 @@
 // Deepward renderer: world -> low-res game canvas -> crisp upscale to the screen.
-import { T, TS, TILES, W, H, GROUND, DIRT_DEPTH, DEEP_DEPTH, SHAFT_X } from './data.js?v=5';
-import { art, tileKey } from './art.js?v=5';
-import { hash2 } from './rng.js?v=5';
-import { tileAt } from './world.js?v=5';
+import { T, TS, TILES, W, H, GROUND, SHAFT_X, TOO_HARD, layerIndex } from './data.js?v=7';
+import { art, tileKey, BASES } from './art.js?v=7';
+import { hash2 } from './rng.js?v=7';
+import { tileAt, digInfo } from './world.js?v=7';
 
 const mk = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
 const UI_FONT = '700 {s}px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
+const DARK = ['rgba(4,2,9,0.97)', 'rgba(4,3,8,0.97)', 'rgba(2,4,12,0.96)', 'rgba(10,2,2,0.96)', 'rgba(9,2,6,0.96)'];
+const WARM = ['255,170,80', '255,175,95', '150,210,255', '255,120,60', '255,110,150'];
 
 export function createRenderer(screen) {
   const sctx = screen.getContext('2d');
   const game = mk(16, 16), g = game.getContext('2d');
   const light = mk(8, 8), lg = light.getContext('2d');
   const R = {
-    screen, game, scale: 1, gw: 0, gh: 0, cam: { x: 0, y: 0, init: false }, shake: 0, flash: 0,
-    parts: [], floaters: [], flicker: 1, flickT: 0, stick: null, time: 0, dpr: 1,
+    screen, game, scale: 1, gw: 0, gh: 0, cam: { x: 0, y: 0, init: false }, shake: 0, flash: 0, flashCol: '220,245,255',
+    parts: [], floaters: [], flicker: 1, flickT: 0, stick: null, time: 0, dpr: 1, surface: null,
   };
 
   R.resize = () => {
@@ -26,26 +28,19 @@ export function createRenderer(screen) {
     light.width = Math.ceil(R.gw / 2); light.height = Math.ceil(R.gh / 2);
     R.dpr = dpr;
   };
-
-  // world-pixel -> css-pixel (for input)
-  R.worldToCss = (wx, wy) => ({
-    x: ((wx - R.cam.x) * R.scale) / R.dpr,
-    y: ((wy - R.cam.y) * R.scale) / R.dpr,
-  });
-
-  R.burst = (x, y, colors, n = 8, speed = 60) => {
+  R.worldToCss = (wx, wy) => ({ x: ((wx - R.cam.x) * R.scale) / R.dpr, y: ((wy - R.cam.y) * R.scale) / R.dpr });
+  R.burst = (x, y, colors, n = 8, speed = 60, grav = 260) => {
     for (let i = 0; i < n; i++) {
       const a = Math.random() * Math.PI * 2, v = speed * (0.3 + Math.random());
-      R.parts.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 30, life: 0.5 + Math.random() * 0.4, t: 0, c: colors[i % colors.length], s: Math.random() < 0.3 ? 2 : 1 });
+      R.parts.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 30, life: 0.5 + Math.random() * 0.4, t: 0, c: colors[i % colors.length], s: Math.random() < 0.3 ? 2 : 1, g: grav });
     }
   };
-  R.floater = (x, y, text, color = '#fff') => R.floaters.push({ x, y, text, color, t: 0 });
+  R.floater = (x, y, text, color = '#fff', big = false) => R.floaters.push({ x, y, text, color, t: 0, big });
 
   R.draw = (w, dt) => {
     R.time += dt;
     const p = w.player;
     const pcx = p.rx * TS + 8, pcy = p.ry * TS + 8;
-    // camera: player at ~42% height, smooth follow, clamped sideways
     const tx = pcx - R.gw / 2, ty = pcy - R.gh * 0.42;
     if (!R.cam.init) { R.cam.x = tx; R.cam.y = ty; R.cam.init = true; }
     const k = 1 - Math.pow(0.0005, dt);
@@ -55,76 +50,101 @@ export function createRenderer(screen) {
     R.cam.y = Math.min(R.cam.y, H * TS - R.gh);
     let cx = Math.round(R.cam.x), cy = Math.round(R.cam.y);
     if (R.shake > 0) { R.shake = Math.max(0, R.shake - dt * 10); cx += Math.round((Math.random() - 0.5) * R.shake * 3); cy += Math.round((Math.random() - 0.5) * R.shake * 3); }
+    const flick = (x, y, sp = 7) => 0.85 + 0.15 * Math.sin(R.time * sp + x * 3 + y);
 
     g.imageSmoothingEnabled = false;
-    // sky + village
     const groundScreenY = GROUND * TS - cy;
-    if (groundScreenY > 0) {
-      const grd = g.createLinearGradient(0, groundScreenY - 220, 0, groundScreenY);
-      grd.addColorStop(0, '#141a3a'); grd.addColorStop(0.55, '#3a3566'); grd.addColorStop(1, '#c0705a');
-      g.fillStyle = grd; g.fillRect(0, 0, R.gw, groundScreenY);
-      g.fillStyle = '#ffffff';
-      for (let i = 0; i < 40; i++) {
-        const sx = Math.floor(hash2(i, 1, 9) * W * TS) - Math.round(cx * 0.3), sy = Math.floor(hash2(i, 2, 9) * 140) + groundScreenY - 230;
-        if (sy < groundScreenY - 70 && ((R.time * 2 + i) % 7) > 0.4) g.fillRect(((sx % R.gw) + R.gw) % R.gw, sy, 1, 1);
-      }
-      g.drawImage(art.sprites.surface, -cx, -cy);
-    }
+    if (groundScreenY > 0) drawSky(g, R, cx, groundScreenY, w.meta.heartBroken);
     if (groundScreenY < R.gh) { g.fillStyle = '#0c0910'; g.fillRect(0, Math.max(0, groundScreenY), R.gw, R.gh); }
 
-    // tiles
     const x0 = Math.max(0, Math.floor(cx / TS)), x1 = Math.min(W - 1, Math.floor((cx + R.gw) / TS));
     const y0 = Math.max(GROUND, Math.floor(cy / TS)), y1 = Math.min(H - 1, Math.floor((cy + R.gh) / TS));
-    const glints = [];
-    const lights = [];
+    const glints = [], lights = [];
+    const prospect = w.s.prospect, eye = w.s.glint;
     for (let y = y0; y <= y1; y++) {
-      const d = y - GROUND;
-      const base = d < DIRT_DEPTH ? 'dirt' : d < DEEP_DEPTH ? 'stone' : 'deep';
+      const base = BASES[layerIndex(y - GROUND)];
       for (let x = x0; x <= x1; x++) {
-        const t = w.tiles[y * W + x];
+        const i = y * W + x;
+        const t = w.tiles[i];
         const sx = x * TS - cx, sy = y * TS - cy;
         const v = Math.floor(hash2(x, y, 3) * 4);
-        if (t === T.AIR || t === T.LANTERN) {
-          const [img, ax, ay] = art.tiles[`wall${base}${v}`];
+        const def = TILES[t];
+        if (!def.solid) {
+          const [img, ax, ay] = art.tiles[`wall_${base}${v}`];
           g.drawImage(img, ax, ay, TS, TS, sx, sy, TS, TS);
           if (TILES[tileAt(w, x, y - 1)].solid) { g.fillStyle = 'rgba(0,0,0,0.35)'; g.fillRect(sx, sy, TS, 3); }
           if (TILES[tileAt(w, x - 1, y)].solid) { g.fillStyle = 'rgba(0,0,0,0.25)'; g.fillRect(sx, sy, 2, TS); }
           if (TILES[tileAt(w, x + 1, y)].solid) { g.fillStyle = 'rgba(0,0,0,0.25)'; g.fillRect(sx + TS - 2, sy, 2, TS); }
-          if (t === T.LANTERN) { g.drawImage(art.sprites.lantern, sx, sy + 4); lights.push([sx + 8, sy + 11, 3.2, x, y]); }
+          if (t === T.LANTERN) { g.drawImage(art.sprites.lantern, sx, sy + 4); lights.push([sx + 8, sy + 11, 3.2 * flick(x, y)]); }
+          else if (t === T.GAS) {
+            const fuse = w.gas.get(i);
+            const a = fuse !== undefined ? (Math.floor(R.time * 12) % 2 ? 0.75 : 0.35) : 0.22 + 0.08 * Math.sin(R.time * 2 + x + y * 0.7);
+            g.fillStyle = fuse !== undefined ? `rgba(220,255,120,${a})` : `rgba(120,220,110,${a})`;
+            g.fillRect(sx, sy, TS, TS);
+            if (Math.random() < 0.02) R.parts.push({ x: x * TS + Math.random() * 16, y: y * TS + 12, vx: 0, vy: -8, life: 1, t: 0, c: '#9ae88a', s: 1, g: -10 });
+            lights.push([sx + 8, sy + 8, fuse !== undefined ? 2.2 : 0.9]);
+          } else if (t === T.LAVA) {
+            const [img2, bx, by] = art.tiles[`lava${(v + Math.floor(R.time * 3)) % 4}`];
+            const top = tileAt(w, x, y - 1) !== T.LAVA;
+            g.drawImage(img2, bx, by, TS, TS, sx, sy + (top ? 3 : 0), TS, TS - (top ? 3 : 0));
+            if (top) { g.fillStyle = '#ffb02a'; g.fillRect(sx, sy + 3, TS, 1); }
+            const waiting = w.lavaWait.has(i);
+            if ((waiting && Math.random() < 0.5) || Math.random() < 0.01) R.parts.push({ x: x * TS + Math.random() * 16, y: y * TS + 4, vx: (Math.random() - 0.5) * 20, vy: -40, life: 0.5, t: 0, c: Math.random() < 0.5 ? '#ffd24a' : '#ff6a1e', s: 1 });
+            lights.push([sx + 8, sy + 8, (waiting ? 3 : 2.2) * flick(x, y, 3)]);
+          }
+        } else if (t === T.HEART) {
+          const hp = w.heartPos;
+          const dx = x - (hp.x - 1), dy = y - hp.y;
+          const pulse = 0.5 + 0.5 * Math.sin(R.time * 2.2);
+          g.drawImage(art.sprites.heart, dx * TS, dy * TS, TS, TS, sx, sy, TS, TS);
+          if (dx === 1 && dy === 1) lights.push([sx + 8, sy + 8, 5 + pulse * 1.5]);
         } else {
-          const [img, ax, ay] = art.tiles[tileKey(t, base, v)];
+          const key = tileKey(t, base, v);
+          if (!key) continue;
+          const [img, ax, ay] = art.tiles[key];
           let ox = 0, oy = 0;
-          const cr = w.creaks.get(y * W + x);
-          if (cr !== undefined) { // creaking: shake and trickle dust — the warning
+          if (w.creaks.has(i)) {
             ox = Math.round((Math.random() - 0.5) * 2.4); oy = Math.random() < 0.3 ? 1 : 0;
             if (Math.random() < 0.35) R.parts.push({ x: x * TS + 2 + Math.random() * 12, y: y * TS + TS, vx: 0, vy: 20, life: 0.5, t: 0, c: Math.random() < 0.5 ? '#c4b29a' : '#8a7866', s: 1 });
           }
           g.drawImage(img, ax, ay, TS, TS, sx + ox, sy + oy, TS, TS);
-          if (t === T.OIL) lights.push([sx + 8, sy + 8, 1.6, x, y]);
+          if (t === T.OIL) lights.push([sx + 8, sy + 8, 1.6]);
+          if (t === T.CRATE) lights.push([sx + 8, sy + 8, 1.2 * flick(x, y, 4)]);
+          if (t === T.CRYSTAL || t === T.HEARTSTONE || t === T.EMBER) lights.push([sx + 8, sy + 8, 0.8]);
           if (y > GROUND && tileAt(w, x, y - 1) === T.AIR) { g.fillStyle = 'rgba(255,230,200,0.16)'; g.fillRect(sx, sy, TS, 1); }
-          if (tileAt(w, x, y + 1) === T.AIR) { g.fillStyle = 'rgba(0,0,0,0.3)'; g.fillRect(sx, sy + TS - 2, TS, 2); }
-          if (w.perks.eye && TILES[t].ore) glints.push([sx + 8, sy + 8, x, y]);
+          if (!TILES[tileAt(w, x, y + 1)].solid) { g.fillStyle = 'rgba(0,0,0,0.3)'; g.fillRect(sx, sy + TS - 2, TS, 2); }
+          if (def.ore && (eye || (prospect && Math.abs(x - p.x) <= 8 && Math.abs(y - p.y) <= 8))) glints.push([sx + 8, sy + 8, x, y]);
+          // cracks on a damaged block
+          const left = w.dmg.get(i);
+          if (left !== undefined) drawCracks(g, sx, sy, 1 - left / digMax(w, x, y));
         }
       }
     }
 
-    // dig cracks
+    // the block being dug: cracks + "3 hits" label
+    let label = null;
     if (p.state === 'dig' && p.dig) {
-      const dg = p.dig, sx = dg.x * TS - cx, sy = dg.y * TS - cy;
-      const stage = Math.min(3, Math.floor(dg.prog * 4));
-      g.fillStyle = 'rgba(10,6,4,0.8)';
-      const C = [[[7, 6], [8, 7], [8, 8], [7, 9]], [[5, 4], [6, 5], [10, 9], [11, 10], [4, 11], [5, 10]], [[2, 2], [3, 3], [12, 3], [13, 2], [3, 13], [12, 12], [13, 13], [8, 2], [8, 13]]];
-      for (let s = 0; s < stage; s++) for (const [a, b] of C[s]) g.fillRect(sx + a, sy + b, 1, 1);
+      const info = digInfo(w, p.dig.x, p.dig.y);
+      if (info.ok) {
+        const frac = 1 - info.hp / info.max;
+        drawCracks(g, p.dig.x * TS - cx, p.dig.y * TS - cy, frac);
+        if (info.hits >= TOO_HARD) label = { text: `Too hard: ${info.hits} hits`, col: '#ff8a7a' };
+        else if (info.hits >= 3 || TILES[info.tile].gate || TILES[info.tile].heart) label = { text: `${info.hits} hit${info.hits > 1 ? 's' : ''}`, col: '#fff4e2' };
+        if (TILES[info.tile].heart) label = { text: `The Heart: ${info.hits} hits`, col: '#ffc0d4' };
+        if (label) { label.x = p.dig.x * TS + 8; label.y = p.dig.y * TS - 2; }
+      }
     }
 
     // falling rocks
     for (const r of w.rocks) {
-      const base = r.y - GROUND < DIRT_DEPTH ? 'dirt' : r.y - GROUND < DEEP_DEPTH ? 'stone' : 'deep';
-      const [img, ax, ay] = art.tiles[tileKey(r.tile, base, 0)];
+      const base = BASES[layerIndex(r.y - GROUND)];
+      const key = tileKey(r.tile, base, 0);
+      if (!key) continue;
+      const [img, ax, ay] = art.tiles[key];
       g.drawImage(img, ax, ay, TS, TS, Math.round(r.x * TS - cx), Math.round(r.fy * TS - cy), TS, TS);
     }
 
-    // teleport charging: sparks rise around the miner, faster as it fills
+    // teleport charging sparks
     if (p.state === 'recall') {
       const c = p.recall / p.recallDur;
       if (Math.random() < 0.3 + c * 0.7) R.parts.push({ x: pcx - 7 + Math.random() * 14, y: pcy + 6, vx: 0, vy: -(25 + c * 60), life: 0.6, t: 0, c: Math.random() < 0.5 ? '#9fe8ff' : '#ffffff', s: 1 });
@@ -133,24 +153,23 @@ export function createRenderer(screen) {
       g.fillRect(Math.round(pcx - cx - 6), Math.round(pcy - cy - 8 - c * 4), 12, 16 + c * 4);
       g.globalCompositeOperation = 'source-over';
     }
+    if (p.state !== 'home' || p.y >= 0) drawPlayer(g, w, cx, cy);
 
-    drawPlayer(g, w, cx, cy);
-
-    // particles
     for (let i = R.parts.length - 1; i >= 0; i--) {
       const q = R.parts[i];
-      q.t += dt; q.vy += 260 * dt; q.x += q.vx * dt; q.y += q.vy * dt;
+      q.t += dt; q.vy += (q.g ?? 260) * dt; q.x += q.vx * dt; q.y += q.vy * dt;
       if (q.t > q.life) { R.parts.splice(i, 1); continue; }
       g.fillStyle = q.c; g.fillRect(Math.round(q.x - cx), Math.round(q.y - cy), q.s, q.s);
     }
 
     // ---- lighting ----
+    const layer = layerIndex(p.y - GROUND);
     R.flickT -= dt;
     if (R.flickT <= 0) { R.flickT = 0.08 + Math.random() * 0.12; R.flicker = 0.94 + Math.random() * 0.1; }
     const lw = light.width, lh = light.height;
     lg.globalCompositeOperation = 'source-over';
     lg.clearRect(0, 0, lw, lh);
-    lg.fillStyle = 'rgba(4,2,9,0.97)';
+    lg.fillStyle = DARK[layer];
     lg.fillRect(0, 0, lw, lh);
     lg.globalCompositeOperation = 'destination-out';
     const sky = (GROUND * TS - cy) / 2;
@@ -159,16 +178,13 @@ export function createRenderer(screen) {
       grd.addColorStop(0, 'rgba(0,0,0,1)'); grd.addColorStop(1, 'rgba(0,0,0,0)');
       lg.fillStyle = grd; lg.fillRect(0, 0, lw, sky + 50);
     }
-    const oilF = p.oil / p.maxOil;
-    let lampR = (2.1 + w.perks.lampBonus * 0.9 + 3.2 * Math.min(1, oilF / 0.5)) * TS * R.flicker;
+    const oilF = p.oil / Math.max(1, p.maxOil);
+    let lampR = (2.1 + w.s.lamp * 0.9 + 3.2 * Math.min(1, oilF / 0.4)) * TS * R.flicker;
     if (p.state === 'recall') lampR += (p.recall / p.recallDur) * 1.5 * TS;
-    if (p.oil <= 0) lampR = (1 + Math.random() * 0.3) * TS; // ember glow
+    if (p.oil <= 0) lampR = (1 + Math.random() * 0.3) * TS;
     const plx = (pcx - cx) / 2, ply = (pcy - cy - 3) / 2;
     banded(lg, plx, ply, lampR / 2);
-    for (const [lx, ly, rad, tx2, ty2] of lights) {
-      const fl = 0.9 + 0.1 * Math.sin(R.time * 7 + tx2 * 3 + ty2);
-      banded(lg, lx / 2, ly / 2, (rad * TS * fl) / 2, 3, 0.45);
-    }
+    for (const [lx, ly, rad] of lights) banded(lg, lx / 2, ly / 2, (rad * TS) / 2, 3, 0.45);
     for (const [gx, gy, tx2, ty2] of glints) {
       const tw = 0.5 + 0.5 * Math.sin(R.time * 2.5 + hash2(tx2, ty2, 5) * 6.28);
       banded(lg, gx / 2, gy / 2, (2 + tw * 2), 2, 0.5);
@@ -176,38 +192,43 @@ export function createRenderer(screen) {
     g.drawImage(light, 0, 0, lw, lh, 0, 0, lw * 2, lh * 2);
     g.globalCompositeOperation = 'lighter';
     const warm = g.createRadialGradient(pcx - cx, pcy - cy - 3, 0, pcx - cx, pcy - cy - 3, lampR);
-    warm.addColorStop(0, 'rgba(255,170,80,0.16)'); warm.addColorStop(1, 'rgba(255,120,40,0)');
+    warm.addColorStop(0, `rgba(${WARM[layer]},0.16)`); warm.addColorStop(1, `rgba(${WARM[layer]},0)`);
     g.fillStyle = warm; g.fillRect(0, 0, R.gw, R.gh);
+    for (const [lx, ly, rad] of lights) if (rad >= 2) {
+      const gr = g.createRadialGradient(lx, ly, 0, lx, ly, rad * TS);
+      gr.addColorStop(0, 'rgba(255,120,40,0.10)'); gr.addColorStop(1, 'rgba(255,120,40,0)');
+      g.fillStyle = gr; g.fillRect(lx - rad * TS, ly - rad * TS, rad * TS * 2, rad * TS * 2);
+    }
     g.globalCompositeOperation = 'source-over';
 
-    // to the screen
     sctx.imageSmoothingEnabled = false;
     sctx.drawImage(game, 0, 0, R.gw, R.gh, 0, 0, R.gw * R.scale, R.gh * R.scale);
 
-    // teleport flash
     if (R.flash > 0) {
-      sctx.fillStyle = `rgba(220,245,255,${R.flash})`; sctx.fillRect(0, 0, R.gw * R.scale, R.gh * R.scale);
+      sctx.fillStyle = `rgba(${R.flashCol},${R.flash})`; sctx.fillRect(0, 0, R.gw * R.scale, R.gh * R.scale);
       R.flash = Math.max(0, R.flash - dt * 2.5);
     }
 
-    // floating text: drawn at full screen resolution so it's sharp and readable
+    // text: drawn at full screen resolution so it's sharp
     const d = R.dpr, S = R.scale;
     sctx.textAlign = 'center';
-    sctx.font = UI_FONT.replace('{s}', Math.round(15 * d));
     sctx.lineJoin = 'round';
+    const text = (str, x, y, col, size) => {
+      sctx.font = UI_FONT.replace('{s}', Math.round(size * d));
+      sctx.lineWidth = 4 * d; sctx.strokeStyle = '#000'; sctx.strokeText(str, x, y);
+      sctx.fillStyle = col; sctx.fillText(str, x, y);
+    };
     for (let i = R.floaters.length - 1; i >= 0; i--) {
       const f = R.floaters[i];
       f.t += dt;
-      if (f.t > 1.2) { R.floaters.splice(i, 1); continue; }
-      const fx = (f.x - cx) * S, fy = (f.y - cy) * S - f.t * 40 * d;
-      sctx.globalAlpha = Math.min(1, (1.2 - f.t) * 3);
-      sctx.lineWidth = 4 * d; sctx.strokeStyle = '#000';
-      sctx.strokeText(f.text, fx, fy);
-      sctx.fillStyle = f.color; sctx.fillText(f.text, fx, fy);
+      const life = f.big ? 2 : 1.2;
+      if (f.t > life) { R.floaters.splice(i, 1); continue; }
+      sctx.globalAlpha = Math.min(1, (life - f.t) * 3);
+      text(f.text, (f.x - cx) * S, (f.y - cy) * S - f.t * 40 * d, f.color, f.big ? 20 : 15);
     }
     sctx.globalAlpha = 1;
+    if (label) text(label.text, (label.x - cx) * S, (label.y - cy) * S, label.col, 15);
 
-    // joystick ring
     if (R.stick && R.stick.active && R.stick.moved) {
       const s = R.stick;
       sctx.strokeStyle = 'rgba(255,230,180,0.35)'; sctx.lineWidth = 2 * d;
@@ -218,11 +239,70 @@ export function createRenderer(screen) {
     }
   };
 
+  // The ending: the village at night, light rising from the shaft, windows waking one by one.
+  R.drawEnding = (t) => {
+    const cw = R.gw, ch = R.gh;
+    g.imageSmoothingEnabled = false;
+    const gy = Math.round(ch * 0.62);
+    const cx = Math.max(0, Math.min(W * TS - cw, SHAFT_X * TS + 8 - cw / 2));
+    drawSky(g, R, cx, gy, t > 4);
+    if (R.surface) g.drawImage(R.surface, -cx, gy - GROUND * TS);
+    g.fillStyle = '#1a1210'; g.fillRect(0, gy, cw, ch - gy);
+    for (let x = 0; x < cw; x += 3) { g.fillStyle = (x / 3) % 2 ? '#241a14' : '#1e1612'; g.fillRect(x, gy + 6 + ((x * 7) % 11), 2, 2); }
+    // the beam
+    const sx = SHAFT_X * TS + 8 - cx;
+    const rise = Math.min(1, t / 3);
+    const top = gy - rise * (gy + 40);
+    g.globalCompositeOperation = 'lighter';
+    for (let k = 0; k < 4; k++) {
+      const wdt = (10 + k * 8) * (0.8 + 0.2 * Math.sin(R.time * 3 + k));
+      g.fillStyle = `rgba(255,${180 + k * 15},${120 + k * 20},${0.22 - k * 0.04})`;
+      g.fillRect(Math.round(sx - wdt / 2), Math.round(top), Math.round(wdt), Math.round(ch - top));
+    }
+    if (t > 3) {
+      const glow = Math.min(1, (t - 3) / 2);
+      const gr = g.createRadialGradient(sx, gy - 30, 0, sx, gy - 30, cw * 0.8);
+      gr.addColorStop(0, `rgba(255,210,140,${0.35 * glow})`); gr.addColorStop(1, 'rgba(255,160,80,0)');
+      g.fillStyle = gr; g.fillRect(0, 0, cw, ch);
+    }
+    g.globalCompositeOperation = 'source-over';
+    if (Math.random() < 0.6) R.parts.push({ x: sx + (Math.random() - 0.5) * 20, y: gy, vx: (Math.random() - 0.5) * 20, vy: -60 - Math.random() * 60, life: 2, t: 0, c: Math.random() < 0.5 ? '#ffe9a0' : '#ffc0d4', s: Math.random() < 0.3 ? 2 : 1, g: -5 });
+    for (let i = R.parts.length - 1; i >= 0; i--) {
+      const q = R.parts[i];
+      q.t += 1 / 60; q.vy += (q.g ?? 0) / 60; q.x += q.vx / 60; q.y += q.vy / 60;
+      if (q.t > q.life) { R.parts.splice(i, 1); continue; }
+      g.fillStyle = q.c; g.fillRect(Math.round(q.x), Math.round(q.y), q.s, q.s);
+    }
+    sctx.imageSmoothingEnabled = false;
+    sctx.drawImage(game, 0, 0, cw, ch, 0, 0, cw * R.scale, ch * R.scale);
+  };
+
   R.resize();
   return R;
 }
 
-// concentric cut-outs: crisp pixel "bands" of light
+function drawSky(g, R, cx, groundScreenY, lit) {
+  const grd = g.createLinearGradient(0, groundScreenY - 220, 0, groundScreenY);
+  if (lit) { grd.addColorStop(0, '#1a2050'); grd.addColorStop(0.55, '#5a4a7a'); grd.addColorStop(1, '#f0a070'); }
+  else { grd.addColorStop(0, '#141a3a'); grd.addColorStop(0.55, '#3a3566'); grd.addColorStop(1, '#c0705a'); }
+  g.fillStyle = grd; g.fillRect(0, 0, R.gw, groundScreenY);
+  g.fillStyle = '#ffffff';
+  for (let i = 0; i < 40; i++) {
+    const sx = Math.floor(hash2(i, 1, 9) * W * TS) - Math.round(cx * 0.3), sy = Math.floor(hash2(i, 2, 9) * 140) + groundScreenY - 230;
+    if (sy < groundScreenY - 70 && ((R.time * 2 + i) % 7) > 0.4) g.fillRect(((sx % R.gw) + R.gw) % R.gw, sy, 1, 1);
+  }
+  if (R.surface) g.drawImage(R.surface, -cx, groundScreenY - GROUND * TS);
+}
+
+function digMax(w, x, y) { const i = digInfo(w, x, y); return i.ok ? i.max : 1; }
+const CRACKS = [[[7, 6], [8, 7], [8, 8], [7, 9]], [[5, 4], [6, 5], [10, 9], [11, 10], [4, 11], [5, 10]], [[2, 2], [3, 3], [12, 3], [13, 2], [3, 13], [12, 12], [13, 13], [8, 2], [8, 13]]];
+function drawCracks(g, sx, sy, frac) {
+  const stage = Math.min(3, Math.floor(frac * 4));
+  if (stage <= 0) return;
+  g.fillStyle = 'rgba(10,6,4,0.85)';
+  for (let s = 0; s < stage; s++) for (const [a, b] of CRACKS[s]) g.fillRect(sx + a, sy + b, 1, 1);
+}
+
 function banded(lg, x, y, r, bands = 4, strength = 0.42) {
   for (let i = bands; i >= 1; i--) {
     lg.fillStyle = `rgba(0,0,0,${strength})`;
@@ -241,7 +321,7 @@ function drawPlayer(g, w, cx, cy) {
     const ph = Math.floor((p.t / p.dur) * 2) % 2;
     img = vertical ? (ph ? S.climb1 : S.climb2) : (ph ? S.walk1 : S.walk2);
   } else if (p.state === 'fall') img = S.fall;
-  else if (p.state === 'dig' && p.dig) pick = p.dig.hitT > 0.08 ? S.pickUp : S.pickDown;
+  else if (p.state === 'dig' && p.dig) pick = p.dig.hitT > 0.5 / Math.max(1, w.s.speed) ? S.pickUp : S.pickDown;
   const flip = p.facing < 0;
   g.save();
   if (flip) { g.translate(sx + 16, sy); g.scale(-1, 1); } else g.translate(sx, sy);

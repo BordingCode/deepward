@@ -1,11 +1,13 @@
-// Headless tests for the Deepward simulation. Run: node --test tests/
+// Headless tests for the Deepward v5 simulation. Run: node --test tests/
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { T, W, GROUND, SHAFT_X, OIL_DRAIN, DEEP_DEPTH, RECALL_BASE, RECALL_PER_M, CREAK_TIME, PACK_BASE } from '../js/data.js';
+import { T, W, H, GROUND, SHAFT_X, GATES, HEART_DEPTH, TILES, hardAt, RECALL_BASE, RECALL_PER_M, PACK_BASE, SMELT_RATE } from '../js/data.js';
+import { createMeta, buyNode, nodeState, perks, startOptions, smelt, checkMilestones, mergeMeta } from '../js/meta.js';
 import {
-  createMeta, createRun, step, tileAt, idx, serialize, deserialize, toggleRecall, recallTime,
-  buyNode, nodeState, perks, packCount, supported,
+  createRun, step, tileAt, idx, toggleRecall, recallTime, digInfo, packCount, pickBoon, rerollOffer, makeOffer,
+  serializeRun, deserializeRun, refresh,
 } from '../js/world.js';
+import { generate } from '../js/gen.js';
 
 const DT = 1 / 60;
 function run(w, dir, secs) {
@@ -13,374 +15,327 @@ function run(w, dir, secs) {
   for (let i = 0; i < Math.round(secs / DT); i++) { step(w, DT, dir); evs.push(...w.events); w.events.length = 0; }
   return evs;
 }
-// tap Return home, then wait
-function goHome(w, secs) { toggleRecall(w); return run(w, null, secs); }
-function fill(w, x0, y0, x1, y1, t) {
-  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) w.tiles[idx(x, y)] = t;
-}
-function place(w, x, y) { const p = w.player; p.x = p.rx = x; p.y = p.ry = y; p.state = 'idle'; if (y >= GROUND) p.underground = true; }
-const fresh = (seed = 5) => createRun(createMeta(), seed);
-// a sealed stone block with a vertical tunnel from the surface down to (x, bottom)
-function tunnel(w, x, bottom) {
-  fill(w, 1, GROUND, W - 2, GROUND + 60, T.STONE);
-  fill(w, x, GROUND, x, bottom, T.AIR);
-}
+function fill(w, x0, y0, x1, y1, t) { for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) w.tiles[idx(x, y)] = t; }
+function place(w, x, y) { const p = w.player; p.x = p.rx = x; p.y = p.ry = y; p.state = 'idle'; if (y >= GROUND) p.underground = true; p.deepest = Math.max(p.deepest, y - GROUND + 1); w.nextBoon = 999; }
+const fresh = (seed = 5, meta = createMeta(), opts = {}) => createRun(meta, { seed, ...opts });
+// a sealed room of `t` at depth row y, player standing at (x, y)
+function room(w, x, y, t = T.STONE) { fill(w, 1, y - 4, W - 2, y + 4, t); w.tiles[idx(x, y)] = T.AIR; place(w, x, y); }
 
-test('every run is a new mine; the same seed repeats it', () => {
-  const m = createMeta();
-  const a = createRun(m, 42), b = createRun(m, 42), c = createRun(m, 43);
+test('every dive is a new mine; the same seed repeats it', () => {
+  const a = fresh(42), b = fresh(42), c = fresh(43);
   assert.deepEqual(a.tiles, b.tiles);
   assert.notDeepEqual(a.tiles, c.tiles);
 });
 
-test('starts on the surface above the shaft, not burning oil', () => {
+test('the mine has 4 gate bands, five layers of ore and the Heart at the bottom', () => {
+  const { tiles, heart } = generate(7);
+  for (const g of GATES) for (const d of [g, g + 1]) {
+    const row = [...tiles.slice((GROUND + d) * W + 1, (GROUND + d) * W + W - 1)];
+    assert.ok(row.every((t) => t === T.GATE), `gate row ${d}`);
+  }
+  const count = (t) => tiles.filter((x) => x === t).length;
+  for (const t of [T.COAL, T.COPPER, T.IRON, T.SILVER, T.CRYSTAL, T.EMBER, T.HEARTSTONE, T.GAS, T.LAVA]) assert.ok(count(t) > 5, TILES[t].name);
+  assert.equal(count(T.HEART), 9);
+  assert.equal(heart.y, GROUND + HEART_DEPTH);
+});
+
+test('starts on the surface and the lamp only burns underground', () => {
   const w = fresh(1);
   assert.equal(w.player.y, GROUND - 1);
-  assert.equal(w.player.x, SHAFT_X);
   run(w, null, 2);
   assert.equal(w.player.oil, w.player.maxOil);
 });
 
-test('digging sideways removes the tile, then walking moves in', () => {
+test('rock gets tougher with depth, with a jump at each layer', () => {
+  assert.ok(hardAt(30) > hardAt(0) * 1.9);
+  assert.ok(hardAt(42) > hardAt(39) * 1.6);
+});
+
+test('a block takes ceil(toughness / power) hits; more power = fewer hits', () => {
+  const m = createMeta();
+  const w = fresh(3, m);
+  room(w, 10, GROUND + 30, T.DIRT);
+  const info = digInfo(w, 11, GROUND + 30);
+  assert.equal(info.hits, Math.ceil(2 * hardAt(30) / 1));
+  m.tree.sharp1 = 4;
+  const w2 = fresh(3, m);
+  room(w2, 10, GROUND + 30, T.DIRT);
+  assert.ok(digInfo(w2, 11, GROUND + 30).hits < info.hits);
+});
+
+test('digging sideways breaks the block after its hits, then you walk in', () => {
   const w = fresh();
-  fill(w, 5, 40, 10, 44, T.STONE);
-  w.tiles[idx(6, 42)] = T.AIR; w.tiles[idx(7, 42)] = T.DIRT;
-  place(w, 6, 42);
-  run(w, 'right', 0.45);
-  assert.equal(tileAt(w, 7, 42), T.AIR);
+  room(w, 10, GROUND + 5, T.DIRT);
+  const hits = digInfo(w, 11, GROUND + 5).hits;
+  const evs = run(w, 'right', (hits + 0.5) / 4 + 0.05);
+  assert.equal(evs.filter((e) => e.type === 'dig_hit').length, hits);
+  assert.equal(tileAt(w, 11, GROUND + 5), T.AIR);
   run(w, 'right', 0.3);
-  assert.equal(w.player.x, 7);
+  assert.equal(w.player.x, 11);
 });
 
-test('letting go stops a dig half-way', () => {
+test('letting go keeps the damage; coming back finishes the block', () => {
   const w = fresh();
-  fill(w, 5, 40, 10, 44, T.STONE);
-  w.tiles[idx(6, 42)] = T.AIR;
-  place(w, 6, 42);
-  run(w, 'right', 0.2); run(w, null, 1);
-  assert.equal(tileAt(w, 7, 42), T.STONE);
+  room(w, 10, GROUND + 30, T.STONE);
+  run(w, 'right', 0.5); run(w, null, 0.5);
+  assert.equal(tileAt(w, 11, GROUND + 30), T.STONE);
+  assert.ok(w.dmg.has(idx(11, GROUND + 30)));
 });
 
-test('open caves: you fall, and 3+ m hurts', () => {
+test('gate rock needs the right pick head', () => {
+  const m = createMeta();
+  const w = fresh(1, m);
+  place(w, 10, GROUND + 39);
+  w.tiles[idx(10, GROUND + 40)] = T.GATE;
+  assert.equal(digInfo(w, 10, GROUND + 40).why, 'gate');
+  const evs = run(w, 'down', 0.3);
+  assert.ok(evs.some((e) => e.type === 'gate'));
+  m.tree.head1 = 1;
+  const w2 = fresh(1, m);
+  assert.ok(digInfo(w2, 10, GROUND + 40).ok);
+});
+
+test('ore goes in the pack; a full pack drops the rest', () => {
   const w = fresh();
-  fill(w, 1, 30, W - 2, 60, T.STONE);
-  fill(w, 5, 35, 15, 44, T.AIR); // a wide cave
-  place(w, 10, 35);
-  assert.ok(!supported(w, 10, 35));
-  const evs = run(w, null, 2);
-  const land = evs.find((e) => e.type === 'land');
-  assert.equal(land.dist, 9);
-  assert.equal(w.done && w.done.kind, 'faint', '9 m fall = all 3 hearts');
+  room(w, 10, GROUND + 5, T.COAL);
+  w.pack.max = 1;
+  run(w, 'right', 1.5);
+  run(w, 'right', 0.3);
+  run(w, 'right', 1.5);
+  assert.equal(packCount(w.pack.slots), 1);
 });
 
-test('sturdy boots make falls hurt less', () => {
-  const m = createMeta(); m.tree.boots = 2;
-  const w = createRun(m, 5);
-  fill(w, 1, 30, W - 2, 60, T.STONE);
-  fill(w, 5, 35, 15, 44, T.AIR);
-  fill(w, 5, 41, 15, 44, T.STONE); // 5 m drop instead
-  place(w, 10, 35);
-  run(w, null, 2);
-  assert.equal(w.player.hearts, 2, 'boots II: a 5 m fall costs only 1 heart (2 without)');
-});
-
-test('ore goes into the pack; a full pack crumbles the ore', () => {
-  const w = fresh();
-  w.pack.max = 5; // pieces of ore, any mix
-  fill(w, 2, 40, 20, 44, T.STONE);
-  w.tiles[idx(3, 42)] = T.AIR;
-  fill(w, 4, 42, 6, 42, T.COPPER);
-  fill(w, 7, 42, 12, 42, T.COAL);
-  place(w, 3, 42);
-  const evs = run(w, 'right', 9);
-  assert.deepEqual(w.pack.slots, [{ ore: 'copper', n: 3 }, { ore: 'coal', n: 2 }]);
-  assert.equal(packCount(w.pack.slots), 5);
-  assert.ok(evs.some((e) => e.type === 'pack_full'));
-});
-
-test('deeprock needs the Tempered pick', () => {
-  const w = fresh();
-  const y = GROUND + DEEP_DEPTH + 6;
-  fill(w, 2, y - 2, 20, y + 2, T.DEEP);
-  w.tiles[idx(5, y)] = T.AIR;
-  place(w, 5, y);
-  let evs = run(w, 'right', 1.5);
-  assert.ok(evs.some((e) => e.type === 'need_pick'));
-  assert.equal(tileAt(w, 6, y), T.DEEP);
-  w.perks.pickTier = 1;
-  run(w, 'right', 1.6);
-  assert.equal(tileAt(w, 6, y), T.AIR);
-});
-
-test('Return home: the teleport charges (longer when deeper), then you are home and the ore is stored', () => {
-  const w = fresh();
-  tunnel(w, 10, GROUND + 20);
-  place(w, 10, GROUND + 20);
-  w.pack.slots = [{ ore: 'iron', n: 3 }, { ore: 'coal', n: 2 }];
-  run(w, null, 0.3);
+test('Return home: teleport charges, ore goes to the store', () => {
+  const m = createMeta();
+  const w = fresh(2, m);
+  room(w, 10, GROUND + 20);
+  w.pack.slots = [{ ore: 'coal', n: 4 }];
   const t = recallTime(w);
-  assert.ok(Math.abs(t - (RECALL_BASE + RECALL_PER_M * 21)) < 1e-9, `t=${t}`);
-  let evs = goHome(w, t - 0.2);
-  assert.ok(!w.done, 'still charging');
-  assert.equal(w.player.y, GROUND + 20);
-  evs = run(w, 'left', 0.4); // can't walk away while charging
-  const home = evs.find((e) => e.type === 'home');
-  assert.ok(home, 'arrived');
-  assert.ok(evs.some((e) => e.type === 'teleport'));
-  assert.equal(home.count, 5);
-  assert.equal(w.meta.ore.iron, 3);
-  assert.equal(w.meta.ore.coal, 2);
-  assert.equal(w.meta.stats.runs, 1);
+  assert.ok(Math.abs(t - (RECALL_BASE + RECALL_PER_M * 21)) < 1e-6);
+  toggleRecall(w);
+  run(w, null, t - 0.1);
+  assert.equal(w.done, null);
+  run(w, null, 0.3);
+  assert.equal(w.done.kind, 'home');
+  assert.equal(m.ore.coal, 4);
+  assert.ok(m.miles.home, 'first milestone ticked');
 });
 
 test('tap again to cancel the teleport', () => {
-  const w = fresh();
-  tunnel(w, 10, GROUND + 20);
-  place(w, 10, GROUND + 20);
-  run(w, null, 0.3);
-  goHome(w, 0.5);
-  toggleRecall(w);
+  const w = fresh(2);
+  room(w, 10, GROUND + 20);
+  toggleRecall(w); run(w, null, 0.5); toggleRecall(w);
   assert.equal(w.player.state, 'idle');
   run(w, null, 5);
-  assert.ok(!w.done);
+  assert.equal(w.done, null);
 });
 
-test('the oil bar knows what the teleport costs, and warns you in time', () => {
-  const w = fresh();
-  tunnel(w, 10, GROUND + 30);
-  place(w, 10, GROUND + 30);
-  run(w, null, 0.5);
-  const expect = (RECALL_BASE + RECALL_PER_M * 31) * OIL_DRAIN * 1.1 + 1;
-  assert.ok(Math.abs(w.home.needed - expect) < 0.01, `needed ${w.home.needed}`);
-  w.player.oil = w.home.needed + 19;
-  let evs = run(w, null, 0.3);
-  assert.ok(evs.some((e) => e.type === 'go_soon'));
-  w.player.oil = w.home.needed - 0.5;
-  evs = run(w, null, 0.3);
-  assert.ok(evs.some((e) => e.type === 'must_go'));
-});
-
-test('enough oil at the marker gets you home; too little and you faint while it charges', () => {
-  const w = fresh();
-  tunnel(w, 10, GROUND + 30);
-  place(w, 10, GROUND + 30);
-  run(w, null, 0.3);
-  w.player.oil = w.home.needed;
-  let evs = goHome(w, 10);
-  assert.ok(evs.some((e) => e.type === 'home'), 'exactly the marker is enough');
-
-  const w2 = fresh();
-  tunnel(w2, 10, GROUND + 30);
-  place(w2, 10, GROUND + 30);
-  w2.pack.slots = [{ ore: 'gold', n: 2 }];
-  run(w2, null, 0.3);
-  w2.player.oil = 1;
-  evs = goHome(w2, 10);
-  const f = evs.find((e) => e.type === 'faint');
-  assert.ok(f, 'fainted while charging');
-  assert.equal(f.count, 2);
-  assert.equal(w2.meta.ore.gold, 0, 'the whole pack is lost');
-});
-
-test('falling rock still hits you while the teleport charges', () => {
-  const w = fresh();
-  tunnel(w, 10, GROUND + 20);
-  w.tiles[idx(10, GROUND + 18)] = T.BOULDER;
-  w.tiles[idx(10, GROUND + 17)] = T.STONE;
-  place(w, 10, GROUND + 20);
-  run(w, null, 0.3);
-  toggleRecall(w);
-  w.checks.push([idx(10, GROUND + 18), false]);
-  const evs = run(w, null, 1.6);
-  assert.ok(evs.some((e) => e.type === 'rock_hit'));
-});
-
-test('ember reserve: a few seconds of glow after the oil is gone', () => {
-  const m = createMeta(); m.tree.ember = 1;
-  const w = createRun(m, 5);
-  tunnel(w, 10, GROUND + 20);
-  place(w, 10, GROUND + 20);
-  w.player.oil = 0.2;
-  let evs = run(w, null, 3);
-  assert.ok(evs.some((e) => e.type === 'ember'));
-  assert.ok(!w.done, 'still going');
-  evs = run(w, null, 4);
-  assert.equal(w.done.kind, 'faint');
-});
-
-test('skill tree: paid in ore from the store, with requirements and effects', () => {
+test('fainting loses the pack', () => {
   const m = createMeta();
-  assert.equal(nodeState(m, 'bright').state, 'locked');
-  assert.equal(nodeState(m, 'tank').state, 'poor');
-  Object.assign(m.ore, { coal: 10, copper: 3 });
-  assert.ok(buyNode(m, 'tank')); // 6 coal + 2 copper
-  assert.deepEqual([m.ore.coal, m.ore.copper], [4, 1]);
-  assert.equal(nodeState(m, 'bright').state, 'poor', 'unlocked, but needs 8 coal + 4 copper');
-  assert.equal(perks(m).maxOil, 120);
-  assert.equal(nodeState(m, 'tempered').state, 'locked', 'needs Sharper pick II');
-  m.tree.sharp = 2;
-  assert.notEqual(nodeState(m, 'tempered').state, 'locked');
-  m.tree.tank = 4;
-  assert.equal(nodeState(m, 'tank').state, 'max');
-  assert.ok(!buyNode(m, 'tank'));
-  m.tree.stack = 1; m.tree.slots = 1; m.tree.helmet = 1;
-  const w = createRun(m, 1);
-  assert.equal(w.pack.max, PACK_BASE + 5 + 10);
-  assert.equal(w.perks.helmet, 1);
-  m.tree.beacon = 2;
-  assert.equal(perks(m).recallMul, 0.5);
-});
-
-test('save mid-run and load: same mine, same pack, same store', () => {
-  const m = createMeta(); m.ore.iron = 55; m.tree.slots = 1;
-  const w = createRun(m, 77);
-  w.tiles[idx(10, 30)] = T.AIR;
-  w.pack.slots = [{ ore: 'coal', n: 1 }];
-  place(w, 10, 30);
-  const json = JSON.parse(JSON.stringify(serialize(m, w)));
-  const back = deserialize(json);
-  assert.equal(back.meta.ore.iron, 55);
-  assert.deepEqual(back.run.tiles, w.tiles);
-  assert.deepEqual(back.run.pack.slots, w.pack.slots);
-  assert.equal(back.run.pack.max, PACK_BASE + 5);
-  assert.equal(back.run.player.y, 30);
-  assert.equal(deserialize({ v: 3 }), null, 'old saves are not loaded');
-  // between runs: no run in the save
-  w.done = { kind: 'home' };
-  assert.equal(serialize(m, w).run, null);
-});
-
-test('a real dive from the surface: dig down to 15 m, then teleport home', () => {
-  const w = fresh(2024);
-  for (let i = 0; i < 400 && w.player.y < GROUND + 14; i++) run(w, 'down', 0.1);
-  assert.ok(w.player.y >= GROUND + 14, `got to y=${w.player.y}`);
-  assert.ok(w.player.oil < w.player.maxOil);
-  const got = packCount(w.pack.slots);
-  goHome(w, 6);
-  assert.equal(w.done && w.done.kind, 'home');
-  assert.equal(w.done.count, got);
-});
-
-test('the mine is enclosed: edges are bedrock everywhere below ground', () => {
-  const w = fresh(9);
-  for (let y = GROUND; y < GROUND + 120; y++) {
-    assert.equal(tileAt(w, 0, y), T.EDGE);
-    assert.equal(tileAt(w, W - 1, y), T.EDGE);
-  }
-});
-
-// ---------------- v4: gravity, tunnel-rope, oil pockets ----------------
-
-// a stone room with a horizontal tunnel at row y from x0..x1
-function room(w, y, x0, x1) {
-  fill(w, 1, GROUND, W - 2, GROUND + 60, T.STONE);
-  fill(w, x0, y, x1, y, T.AIR);
-}
-
-test('no wall-clinging: dig the floor out and you drop', () => {
-  const w = fresh();
-  room(w, GROUND + 20, 5, 9);
-  fill(w, 7, GROUND + 21, 7, GROUND + 23, T.AIR); // a pit
-  place(w, 7, GROUND + 20);
-  assert.ok(!supported(w, 7, GROUND + 20));
+  const w = fresh(2, m);
+  room(w, 10, GROUND + 20);
+  w.pack.slots = [{ ore: 'copper', n: 5 }];
+  w.player.oil = 0.2;
   run(w, null, 1);
-  assert.equal(w.player.y, GROUND + 23);
+  assert.equal(w.done.kind, 'faint');
+  assert.equal(m.ore.copper, 0);
+  assert.equal(m.stats.oreLost, 5);
 });
 
-test('loose rock creaks for a second, then falls', () => {
-  const w = fresh();
-  room(w, GROUND + 20, 5, 9);
-  w.tiles[idx(8, GROUND + 19)] = T.GRAVEL;   // gravel in the ceiling...
-  w.tiles[idx(8, GROUND + 20)] = T.DIRT;     // ...resting on a dirt block in the tunnel
-  place(w, 7, GROUND + 20);
-  let evs = run(w, 'right', 0.5);             // dig the dirt out from under it
-  assert.equal(tileAt(w, 8, GROUND + 20), T.AIR);
-  assert.ok(evs.some((e) => e.type === 'creak'), 'warning first');
-  assert.equal(tileAt(w, 8, GROUND + 19), T.GRAVEL, 'still up there during the creak');
-  evs = run(w, null, CREAK_TIME * 0.6);
-  assert.equal(tileAt(w, 8, GROUND + 19), T.GRAVEL);
-  evs = run(w, null, 1.2);
-  assert.ok(evs.some((e) => e.type === 'rock_land'));
-  assert.equal(tileAt(w, 8, GROUND + 19), T.AIR);
-  assert.equal(tileAt(w, 8, GROUND + 20), T.GRAVEL, 'it fell into the gap');
-  assert.equal(w.player.hearts, 3, 'standing beside it is safe');
+test('a boon offer pauses the dive every 10 m; picking applies it', () => {
+  const w = fresh(4);
+  fill(w, 1, GROUND, W - 2, GROUND + 15, T.DIRT);
+  fill(w, 10, GROUND, 10, GROUND + 12, T.AIR);
+  place(w, 10, GROUND + 1); w.player.deepest = 0; w.nextBoon = 10;
+  run(w, null, 2);
+  assert.ok(w.offer, 'offer appeared');
+  assert.equal(w.offer.cards.length, 3);
+  const t0 = w.time; run(w, null, 1); assert.equal(w.time, t0, 'sim paused');
+  const before = w.s.speed;
+  w.offer.cards[0] = 'frenzy';
+  pickBoon(w, 'frenzy');
+  assert.ok(w.s.speed > before);
+  assert.equal(w.offer, null);
 });
 
-test('standing under falling rock hurts; a helmet softens it', () => {
-  for (const [helmet, expect] of [[0, 2], [1, 3]]) {
-    const m = createMeta(); m.tree.helmet = helmet;
-    const w = createRun(m, 5);
-    room(w, GROUND + 20, 5, 9);
-    w.tiles[idx(7, GROUND + 19)] = T.BOULDER;
-    w.tiles[idx(7, GROUND + 18)] = T.STONE;
-    place(w, 7, GROUND + 20);
-    w.checks.push([idx(7, GROUND + 19), false]); // as if its support just vanished
-    const evs = run(w, null, 2);
-    assert.ok(evs.some((e) => e.type === 'rock_hit'));
-    assert.equal(w.player.hearts, expect);
-  }
+test('rerolls are limited by the Reroll stone', () => {
+  const m = createMeta(); m.tree.reroll = 1;
+  const w = fresh(4, m);
+  makeOffer(w, 'depth');
+  assert.ok(rerollOffer(w));
+  assert.equal(rerollOffer(w), false);
 });
 
-test('stacked loose rock comes down together', () => {
-  const w = fresh();
-  room(w, GROUND + 20, 5, 9);
-  fill(w, 8, GROUND + 15, 8, GROUND + 19, T.GRAVEL);
-  w.tiles[idx(8, GROUND + 20)] = T.DIRT;
-  place(w, 7, GROUND + 20);
-  run(w, 'right', 0.5);
-  run(w, null, 3);
-  // 5 gravel fell 1 tile: the column is shifted down by one and the top is open
-  assert.equal(tileAt(w, 8, GROUND + 15), T.AIR);
-  for (let y = GROUND + 16; y <= GROUND + 20; y++) assert.equal(tileAt(w, 8, y), T.GRAVEL);
+test('shrines widen the boon pool', () => {
+  const m = createMeta();
+  const w = fresh(4, m);
+  for (let i = 0; i < 30; i++) { makeOffer(w, 'depth'); assert.ok(!w.offer.cards.includes('blast')); w.offer = null; }
+  m.tree.fire = 1;
+  const w2 = fresh(4, m);
+  let seen = false;
+  for (let i = 0; i < 40; i++) { makeOffer(w2, 'depth'); if (w2.offer.cards.includes('blast')) seen = true; w2.offer = null; }
+  assert.ok(seen);
 });
 
-test('step up a 1-tile ledge, but not a 2-tile wall', () => {
-  const w = fresh();
-  room(w, GROUND + 20, 5, 9);
-  fill(w, 5, GROUND + 19, 9, GROUND + 19, T.AIR); // 2-high tunnel
-  w.tiles[idx(8, GROUND + 20)] = T.STONE;           // a 1-tile step
-  place(w, 7, GROUND + 20);
-  run(w, 'right', 0.25);
-  assert.deepEqual([w.player.x, w.player.y], [8, GROUND + 19], 'hopped onto the step');
-  const w2 = fresh();
-  room(w2, GROUND + 20, 5, 9);
-  place(w2, 7, GROUND + 20);
-  const evs = run(w2, 'up', 0.5);
-  assert.ok(evs.some((e) => e.type === 'dig_start'), 'up into rock = dig, no climbing');
+test('upgrades cost ore recipes and need their parent', () => {
+  const m = createMeta();
+  assert.equal(nodeState(m, 'swing1').state, 'locked');
+  assert.equal(nodeState(m, 'sharp1').state, 'poor');
+  m.ore.coal = 10;
+  assert.ok(buyNode(m, 'sharp1'));
+  assert.equal(m.ore.coal, 6);
+  assert.ok(perks(m).powerMul > 1);
+  assert.notEqual(nodeState(m, 'swing1').state, 'locked');
+});
+
+test('the smelter turns 6 of an ore into 1 of the next', () => {
+  const m = createMeta(); m.ore.coal = SMELT_RATE;
+  assert.equal(smelt(m, 'coal'), false);
+  m.tree.smelter = 1;
+  assert.ok(smelt(m, 'coal'));
+  assert.equal(m.ore.copper, 1);
+});
+
+test('waystones let you start deeper, underground', () => {
+  const m = createMeta();
+  assert.deepEqual(startOptions(m), [0]);
+  m.tree.head1 = 1; m.tree.way1 = 1;
+  assert.deepEqual(startOptions(m), [0, 42]);
+  const w = fresh(9, m, { start: 42 });
+  assert.equal(w.player.y, GROUND + 43);
+  assert.ok(w.player.underground);
+  run(w, null, 1);
+  assert.equal(w.done, null);
+  assert.ok(w.player.oil < w.player.maxOil);
+});
+
+test('loose rock creaks, then falls and hurts', () => {
+  const w = fresh(5);
+  room(w, 10, GROUND + 20);
+  w.tiles[idx(10, GROUND + 17)] = T.GRAVEL;
+  fill(w, 10, GROUND + 18, 10, GROUND + 19, T.AIR);
+  w.checks.push([idx(10, GROUND + 17), false]);
+  const evs = run(w, null, 2);
+  assert.ok(evs.some((e) => e.type === 'creak'));
+  assert.ok(evs.some((e) => e.type === 'rock_hit'));
+  assert.ok(w.player.hearts < w.player.maxHearts);
+});
+
+test('gas hisses when your lamp comes near, then burns', () => {
+  const w = fresh(5);
+  room(w, 10, GROUND + 100, T.CRYS);
+  w.tiles[idx(11, GROUND + 100)] = T.GAS;
+  const evs = run(w, null, 0.5);
+  assert.ok(evs.some((e) => e.type === 'gas_hiss'));
+  assert.equal(tileAt(w, 11, GROUND + 100), T.GAS);
+  const evs2 = run(w, null, 1);
+  assert.ok(evs2.some((e) => e.type === 'gas_boom'));
+  assert.equal(w.player.hearts, w.player.maxHearts - 1);
+});
+
+test('lava waits a moment, then flows into the space you open', () => {
+  const w = fresh(5);
+  room(w, 10, GROUND + 140, T.BASALT);
+  w.tiles[idx(13, GROUND + 139)] = T.LAVA;
+  w.tiles[idx(12, GROUND + 139)] = T.BASALT;
+  w.tiles[idx(13, GROUND + 140)] = T.BASALT;
+  // open the cell under the lava
+  w.tiles[idx(13, GROUND + 140)] = T.AIR;
+  w.lavaWait.set(idx(13, GROUND + 139), 1.0);
+  run(w, null, 0.5);
+  assert.equal(tileAt(w, 13, GROUND + 139), T.LAVA);
+  run(w, null, 1);
+  assert.equal(tileAt(w, 13, GROUND + 140), T.LAVA);
+});
+
+test('standing on lava burns but you can walk off', () => {
+  const w = fresh(5);
+  room(w, 10, GROUND + 140, T.BASALT);
+  w.tiles[idx(11, GROUND + 140)] = T.AIR;
+  w.tiles[idx(10, GROUND + 141)] = T.LAVA;
+  const evs = run(w, null, 0.2);
+  assert.ok(evs.some((e) => e.type === 'hurt' && e.reason === 'lava'));
+  run(w, 'right', 0.4);
+  assert.equal(w.player.x, 11);
+});
+
+test('tremors in the Heart layer warn, then shake rocks loose', () => {
+  const w = fresh(5);
+  room(w, 10, GROUND + 180, T.HROCK);
+  fill(w, 8, GROUND + 176, 12, GROUND + 179, T.AIR);
+  fill(w, 8, GROUND + 175, 12, GROUND + 175, T.HROCK);
+  w.tremor.t = 0.1;
+  const evs = run(w, null, 3);
+  assert.ok(evs.some((e) => e.type === 'tremor_warn'));
+  assert.ok(evs.some((e) => e.type === 'tremor'));
+  assert.ok(w.rocks.length > 0 || evs.some((e) => e.type === 'rock_drop'));
+});
+
+test('Blast pick: every 8th hit cracks the 3×3 around the block', () => {
+  const m = createMeta(); m.tree.head4 = 1; m.tree.head3 = 1; m.tree.head2 = 1; m.tree.head1 = 1;
+  const w = fresh(5, m);
+  room(w, 10, GROUND + 30, T.GATE); // gate rock: tough enough to need many hits... but tier 4 can break it
+  w.boons.blast = 1; refresh(w);
+  w.tiles[idx(10, GROUND + 31)] = T.GATE;
+  for (let x = 9; x <= 12; x++) for (let y = GROUND + 29; y <= GROUND + 31; y++) if (!(x === 10 && y === GROUND + 30)) w.tiles[idx(x, y)] = T.DIRT;
+  w.tiles[idx(11, GROUND + 30)] = T.GATE;
+  w.hitCount = 7;
+  const evs = run(w, 'right', 0.3);
+  assert.ok(evs.some((e) => e.type === 'blast'));
+  assert.equal(tileAt(w, 12, GROUND + 29), T.AIR, 'dirt beyond was blasted');
+});
+
+test('Chain reaction breaks touching ore of the same kind', () => {
+  const w = fresh(5);
+  room(w, 10, GROUND + 8, T.DIRT);
+  fill(w, 11, GROUND + 8, 13, GROUND + 8, T.COAL);
+  w.boons.chain = 1; refresh(w);
+  run(w, 'right', 3);
+  assert.equal(tileAt(w, 13, GROUND + 8), T.AIR);
+  assert.ok(packCount(w.pack.slots) >= 3);
+});
+
+test('breaking the Heart ends the game and unlocks Heat 1', () => {
+  const m = createMeta();
+  const w = fresh(6, m);
+  const h = w.heartPos;
+  place(w, h.x - 2, h.y + 2);
+  w.heartHp = 1;
+  const evs = run(w, 'right', 5);
+  assert.ok(evs.some((e) => e.type === 'heart_break'));
+  assert.equal(w.done.kind, 'heart');
+  assert.ok(m.heartBroken);
+  assert.equal(m.heatMax, 1);
+  assert.ok(m.ore.heart >= 25);
+});
+
+test('Heat makes rock tougher', () => {
+  const m = createMeta();
+  const w0 = fresh(5, m); room(w0, 10, GROUND + 30, T.DIRT);
+  m.heat = 2;
+  const w2 = fresh(5, m); room(w2, 10, GROUND + 30, T.DIRT);
+  assert.ok(digInfo(w2, 11, GROUND + 30).max > digInfo(w0, 11, GROUND + 30).max);
+});
+
+test('a dive in progress survives save/load', () => {
+  const m = createMeta();
+  const w = fresh(8, m);
+  room(w, 10, GROUND + 20);
+  w.pack.slots = [{ ore: 'coal', n: 3 }];
+  w.boons.frenzy = 1; refresh(w);
+  const data = JSON.parse(JSON.stringify({ meta: m, run: serializeRun(w) }));
+  const m2 = mergeMeta(data.meta);
+  const w2 = deserializeRun(m2, data.run);
   assert.equal(w2.player.y, GROUND + 20);
+  assert.equal(packCount(w2.pack.slots), 3);
+  assert.equal(w2.boons.frenzy, 1);
+  assert.ok(Math.abs(w2.s.speed - w.s.speed) < 1e-9);
 });
 
-
-
-test('oil pockets and lost lanterns refill the lamp', () => {
-  const w = fresh();
-  room(w, GROUND + 20, 5, 9);
-  w.tiles[idx(9, GROUND + 20)] = T.OIL;
-  w.tiles[idx(6, GROUND + 20)] = T.LANTERN;
-  place(w, 8, GROUND + 20);
-  w.player.oil = 30;
-  let evs = run(w, 'right', 1);
-  const dug = evs.find((e) => e.type === 'dug' && e.tile === T.OIL);
-  assert.ok(dug && dug.oil >= 24);
-  const before = w.player.oil;
-  evs = run(w, 'left', 0.6);
-  assert.ok(evs.some((e) => e.type === 'lantern'));
-  assert.ok(w.player.oil > before + 10);
-  assert.equal(tileAt(w, 6, GROUND + 20), T.AIR, 'lantern picked up');
-});
-
-test('generated mines: loose rock always starts at rest, and there are oil pockets + lanterns', () => {
-  for (const seed of [1, 2, 3, 99, 2024]) {
-    const w = fresh(seed);
-    let oil = 0, lan = 0, loose = 0;
-    for (let y = GROUND; y < GROUND + 120; y++) for (let x = 1; x < W - 1; x++) {
-      const t = tileAt(w, x, y);
-      if (t === T.OIL) oil++;
-      if (t === T.LANTERN) lan++;
-      if (t === T.GRAVEL || t === T.BOULDER) { loose++; assert.ok(supported(w, x, y), `loose rock floating at ${x},${y}`); }
-    }
-    assert.ok(oil >= 15, `oil ${oil}`); assert.ok(lan >= 4, `lanterns ${lan}`); assert.ok(loose > 40, `loose ${loose}`);
-    const evs = run(w, null, 2);
-    assert.ok(!evs.some((e) => e.type === 'creak'), 'nothing creaks before you touch it');
-  }
+test('milestones tick off once and give their bonus', () => {
+  const m = createMeta();
+  m.stats.deepest = 30;
+  assert.deepEqual(checkMilestones(m, null), ['d25']);
+  assert.deepEqual(checkMilestones(m, null), []);
+  assert.ok(perks(m).powerMul > 1);
 });

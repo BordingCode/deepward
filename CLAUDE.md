@@ -1,41 +1,31 @@
 # Deepward — project notes
 
-Pixel-art side-view mining game (phone-first PWA). **Current brief: `PROMPT.md` (v5 FRESH START: roguelike + incremental, 2026-12-27) — not built yet; the code in js/ is the v4 game.** Old briefs: `PROMPT-v1.md`, `PROMPT-v4.md`.
+Pixel-art side-view **roguelike + incremental** mining game (phone-first PWA). **Current brief: `PROMPT.md` (v5 fresh start, 2026-12-27) — BUILT (all 6 steps in one go, Mathias said "build it all").** Old briefs: `PROMPT-v1.md`, `PROMPT-v4.md`.
 Read `~/cc/gamedev-kb/INDEX.md` before changing game code.
 
-- Vanilla ES modules, no build. `js/world.js` + `js/gen.js` are a pure sim (no DOM) — test with `node --test tests/`.
-- `js/art.js` draws ALL pixel art in code at boot. `js/render.js` draws world → low-res canvas → crisp upscale; light is a half-res darkness canvas with banded cut-outs.
-- Debug: `window.__dw` (`state()`, `run`, `meta`, `tp(x,y)`, `give(ore,n)`, `oil(v)`, `coins(n)`, `recall()` = tap Return home, `store({coal:5})` = add ore to the store, `hold('down')`).
-- **Deploy:** run `tools/bump.sh` (bumps every `?v=` + SW cache together), then commit + push. Live at https://bordingcode.github.io/deepward/
-- Save key `deepward_save_v4` = `{v:4, meta, run}` (meta = ore store/tree/stats; run = current dive or null). Older saves are discarded.
-- Title font: Tiny5 (Pixelify Sans' "5" looked like "S"). All other text: system font.
+## Code map (vanilla ES modules, no build)
+- `js/data.js` — ALL numbers + content: tiles, 5 layers, gates, veins, tuning, upgrade web `TREE` (57 nodes, ore-recipe costs written `C('coal 4', ...)` one string per level), `BOONS` (37 incl. 4 cursed), `MILESTONES` (16) + `JOURNAL` (Mara Fenn's 16 pages), Heat mods.
+- `js/meta.js` — between-dive state (pure): ore store, tree, `perks(meta)` (everything the web + milestones change), smelter, start options (waystones), milestones, `mergeMeta` for loading.
+- `js/world.js` — ONE dive (pure sim): hits-vs-toughness digging, `refresh(w)` → `w.s` derived stats from perks+boons, boon offers (`w.offer` pauses `step`), gravity rock, gas, lava, tremors, blasts, Heart, teleport home, faint, run save/load.
+- `js/gen.js` — mine generation per seed + opts {heat, seams, lanterns, crates, start}.
+- `js/art.js` — all pixel art drawn in code; `buildSurface(built)` = village that grows (smithy/lamp shop/store/workshop/shrine/smelter/rig/waystone; lit after the ending).
+- `js/render.js` — low-res canvas + crisp upscale, banded half-res light, per-layer darkness/tint, "3 hits" label, cracks, `drawEnding(t)`.
+- `js/main.js` — input, HUD, boon cards, summary, village tabs (Upgrades by branch / Milestones & journal + smelter + Heat), ending.
+- `tools/pacing.mjs` — **pacing robot**: plays the whole game (dives + buying). `node tools/pacing.mjs [players] [maxDives] [careful|careless]`.
+- Tests: `node --test tests/` (29 tests).
+- Debug: `window.__dw` — `state()`, `run`, `meta`, `tp(x,y)`, `give(ore,n)`, `oil(v)`, `store({coal:5})`, `recall()`, `hold('down')`, `unlock(true|false)` (max/clear whole web), `offer()`, `heart()` (teleport next to the Heart), `village()`.
+- **Deploy:** `tools/bump.sh` (bumps every `?v=` + SW cache), commit, push. Live: https://bordingcode.github.io/deepward/
+- Save key `deepward_save_v5` = `{v:5, meta, run}`. v1–v4 saves are deleted (title says old saves start fresh).
 
-## Design (changed after Mathias's first playtest, 2026-12-27)
-- **New random mine every dive** (roguelite). Coins + skill tree persist (`meta`).
-- **No ladders** (he disliked them). v4: NO wall-clinging either — you stand only on solid ground; you can step up a 1-tile ledge; open caves = falls.
-- **NO ROPE (Mathias, 2026-12-27: "you should just be teleported back up").** Tap **Return home** (or R/Space): you stand still while the teleport charges, 1.5 s + 0.06 s per metre (60 m ≈ 5 s), then you're on the surface. Oil burns and rocks can still hit you while charging; tap again to cancel. Oil bar's white marker = oil the charge costs. Tree "Tuned beacon" charges 25%/level faster.
-- **Gravity (v4):** GRAVEL (soil) and BOULDER (stone/deep) are loose: when the tile under them opens they creak 1 s (shake + dust + sound), then fall; stacks follow in 0.12 s. A hit costs 1 heart (2 if it fell 3+ m) minus Steel helmet. Fallen rock fills tunnels and buries lanterns.
-- **Oil pockets** (+25, glowing amber tile) and **lost lanterns** (+15, walk into them) refill the lamp. Lamp = 90 s (back from 110 when the rope went: the trip home got ~25 s cheaper).
-- **Faint = whole pack lost.** Home = the pack goes into the village **ore store**.
-- **NO COINS (Mathias: "it should be the materials who can be used to upgrade").** Every tree level costs an ore recipe (`TREE[].costs` = `{coal:6, copper:2}` etc.), climbing coal/copper → iron → silver (50 m+) → gold (66 m+, needs Tempered pick).
-- **Pack = pieces of ore, any mix** (20 base; More pockets +5/level, Ore sacks +10/level). HUD shows `ORE 7/20` + a coloured count per ore — he found the old slots×stacks numbers confusing.
-- **Skill tree** (data `TREE` in data.js, effects in `perks()` in world.js): Lamp / Pick / Pack / Gear. Tempered pick gates deeprock (62 m+).
-- **Text: system font, big, outlined** — he found the pixel font hard to read. Pixel font only for the title.
+## Design (Mathias's fixed decisions — don't change without asking)
+Pixel art, portrait, one thumb · **no ladders, no rope**: Return home = charging teleport (1.5 s + 0.05 s/m) · **ore is the money**, no coins · **faint = lose the pack** · new mine every dive · readable numbers ("ORE 7/20", "3 hits", oil in seconds) · **real difficulty** (he found old versions "way too easy") · gravity rock creaks 1 s then falls.
 
-## Difficulty (v3, 2026-12-27 — Mathias: "way too easy")
-90 s oil, reel 2 m/s, digs ×1.4 slower, falls hurt from 3 m (7 m = faint), 4 pack slots, tree prices ×1.6, more caves.
-Robot check (straight-down digger, 30 mines): reaches the 62 m deeprock wall at ~50 s with ~6 s slack; reckless faint rate 7/30.
-He wants REAL difficulty — don't soften without asking.
+## How v5 works
+- **Numbers race:** tile hp × `hardAt(d)` (×1.25 per 10 m, ×1.7 per layer) vs power (×3 per pick head tier, +25%/Sharpen level) and speed (4 hits/s base). Gates at 40/80/120/160 m need pick head tier 1–4.
+- **Layers:** Soil (coal, copper, gravel) → Stone (iron, silver, boulders 2♥) → Crystal Caves (crystal, gas: hisses 1 s when your lamp is within 1 tile, then burns 1♥) → Magma (emberstone, lava: waits 1 s then flows into opened space; standing on it burns 1♥/1.2 s; never swallows the player; heat near lava ×1.5 oil) → The Heart (heartstone, tremors every ~20 s shake rocks loose) → the 3×3 Heart at 196 m (shared hp; breaking it = ending, +25 heartstone, Heat 1 unlocked).
+- **Boons:** offer every 10 m of new depth (+ relic crates, + gate blessing, + blessed start). 12 start boons; shrines add 4–5 each; Dark altar adds cursed cards. Tags: Blast/Ore/Light/Rock/Speed, some scale with tag count.
+- **Waystones** (Gear) let dives start at 42/82/122/162 m. **Drill rig** = the one automation building. **Smelter** 6:1 up the ore chain.
+- **Heat 1–5** after the ending: tougher rock, faster lamp, more hazards, more ore; badge per Heat.
 
-## v4 build order (PROMPT.md)
-1. ✅ Gravity (2026-12-27). Then on his feedback: rope → teleport home, coins → ore recipes, pack = simple ore count. Waiting for his feel-test before step 2.
-2. Run upgrades (pick 1 of 3). 3. Gadgets + reshaped tree. 4–5. Layers. 6. Heart/ending. 7. Polish + pacing bot.
-
-## Old milestones (v1–v3)
-1. ✅ Core loop (v2: rope, fresh mines, skill tree, readable text).
-2. Gadgets branch + crafting from specific ores (dynamite, flares, scanner, grappling hook).
-3. In-run hazards (cave-ins, gas, earthquakes) with clear warnings.
-4. Village growth + villager requests.
-5. Deeper layers (wet caves, crystal, magma) + their gates in the tree.
-6. Mystery + ending.
-7. Polish + pacing check.
+## Pacing (robot, 2026-12-27, 5 careless players, median)
+Stone 12 min · Crystal 48 · Magma 88 · Heart 135 · ending ~190 min (range 114–272). Dives 60–140 s. 1–3 buys per dive home. Robot faint rate is high (50–80%: it ignores hazards); a careful human should faint far less.

@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <title>Deepward — dig deep, bring the light back up</title>
-  <meta name="description" content="A pixel-art mining game. Dig into the mine below your village, craft gadgets, and get back up before your lamp runs dry.">
+  <meta name="description" content="A pixel-art roguelike mining game. Short dives into a fresh mine, boons that combine, and a big upgrade web paid in ore. Five layers down to the Heart.">
   <meta name="theme-color" content="#0c0910">
   <link rel="manifest" href="manifest.json">
   <link rel="icon" href="icons/icon-192.png">
@@ -15,7 +15,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Tiny5&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/main.css?v=5">
+  <link rel="stylesheet" href="css/main.css?v=7">
 </head>
 <body>
   <div id="app">
@@ -23,26 +23,36 @@
 
     <div id="hud">
       <div class="bar">
-        <div id="oil"><span class="ic">✹</span><div class="track"><div id="oil-fill"></div><div id="oil-mark"></div></div></div>
+        <div id="oil"><span class="ic">✹</span><div class="track"><div id="oil-fill"></div><div id="oil-mark"></div><span id="oil-num">80 s</span></div></div>
         <div id="hearts"></div>
         <button id="mute-btn" class="icon" aria-label="Sound on/off">🔊</button>
         <button id="menu-btn" class="icon" aria-label="Menu">☰</button>
       </div>
       <div class="bar small">
-        <div class="chip"><span class="ic">Depth</span><b id="depth">0 m</b></div>
+        <div class="chip"><b id="depth">0 m</b><span class="ic" id="layer">Surface</span></div>
         <div class="chip" id="pack-box"><span class="ic">Ore</span><b id="pack">0/20</b></div>
-        <div class="chip coin"><b id="haul"></b></div>
+        <div class="chip haul"><b id="haul"></b></div>
       </div>
-      <div id="hint">Drag your thumb to move.<br>Push into the ground to dig.<br><small>Loose rock creaks before it falls. Step aside!<br>To go home, tap <b>Return home</b> and keep still.</small></div>
+      <div id="boonbar"></div>
+      <div id="hint">Drag your thumb to move.<br>Push into the ground to dig.<br><small>Every block takes a number of hits. Rock gets tougher the deeper you go.<br>To go home, tap <b>Return home</b> and keep still.</small></div>
       <button id="reel-btn"><span id="reel-main">⇡ Return home</span><small id="reel-sub"></small></button>
     </div>
+
+    <section id="offer" class="panel">
+      <div class="card">
+        <h2 id="offer-title">Pick a boon</h2>
+        <p class="sub" id="offer-sub">It lasts for this dive only.</p>
+        <div id="offer-cards"></div>
+        <button id="offer-reroll" class="ghost big">Reroll</button>
+      </div>
+    </section>
 
     <section id="title" class="panel">
       <div class="card">
         <h1>DEEPWARD</h1>
         <p class="sub">Dig deep. Bring the light back up.</p>
         <div id="title-btns"></div>
-        <p class="how">Every dive is a new mine. Your lamp burns while you're underground. Tap Return home and the teleport charges (longer the deeper you are) before it whisks you up. Bring ore home to upgrade your gear. Faint, and your pack is lost.</p>
+        <p class="how">Every dive is a new mine. Every block takes hits, and the rock gets tougher the deeper you go. Bring ore home and spend it on upgrades. Pick boons on the way down. Five layers below the village sits the Heart.<br><br>Your lamp burns while you're underground. Tap <b>Return home</b> to teleport back up. Faint, and your pack is lost.</p>
       </div>
     </section>
 
@@ -56,10 +66,21 @@
     <section id="village" class="panel">
       <div class="card sheet">
         <h2>The village</h2>
-        <p class="sub">Spend the ore you bring home on upgrades. They stay with you on every dive.</p>
+        <div id="store"></div>
+        <div class="tabs" id="vtabs">
+          <button data-tab="up" class="on">Upgrades</button>
+          <button data-tab="town">Milestones &amp; journal</button>
+        </div>
         <div id="village-body"></div>
-        <button id="village-go" class="big go">Start a new dive ⇣</button>
+        <div id="dive-bar">
+          <div id="start-pick"></div>
+          <button id="village-go" class="big go">Start a new dive ⇣</button>
+        </div>
       </div>
+    </section>
+
+    <section id="ending" class="panel">
+      <div id="ending-text"></div>
     </section>
 
     <div id="toast"></div>
@@ -77,7 +98,7 @@
       }
     }, 4000);
   </script>
-  <script type="module" src="js/main.js?v=5"></script>
+  <script type="module" src="js/main.js?v=7"></script>
   <script>
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });
