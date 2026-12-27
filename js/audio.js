@@ -63,6 +63,14 @@ export const sfx = {
   surface() { [0, 2, 4].forEach((n, i) => tone(note(n, 392), { dur: 0.5, vol: 0.1, delay: i * 0.09 })); },
   recover() { [0, 2, 4, 5, 7].forEach((n, i) => tone(note(n, 392), { dur: 0.4, vol: 0.12, delay: i * 0.07, type: 'triangle' })); },
   reel() { for (let i = 0; i < 6; i++) tone(300 + i * 40, { dur: 0.05, type: 'triangle', vol: 0.07, delay: i * 0.07 }); },
+  creak(mat) { // wood-and-stone groan: unmistakable, not harsh
+    tone(mat === 'hard' ? 98 : 130, { dur: 0.5, type: 'triangle', vol: 0.12, slide: 0.85 });
+    noise({ dur: 0.35, freq: 1400, q: 6, vol: 0.06, type: 'bandpass', delay: 0.05 });
+    noise({ dur: 0.25, freq: 2200, q: 1, vol: 0.05, type: 'highpass', delay: 0.4 });
+  },
+  rumble() { noise({ dur: 0.4, freq: 160, vol: 0.3 }); },
+  thud(dist) { noise({ dur: 0.25, freq: 200, vol: Math.min(0.5, 0.25 + dist * 0.05) }); tone(70, { dur: 0.25, vol: 0.2, slide: 0.6 }); },
+  oil() { [0, 4, 7].forEach((n, i) => tone(note(n, 330), { dur: 0.35, type: 'sine', vol: 0.1, delay: i * 0.05 })); },
   coin() { tone(988, { dur: 0.12, type: 'square', vol: 0.05 }); tone(1319, { dur: 0.25, type: 'square', vol: 0.05, delay: 0.07 }); },
   click() { tone(660, { dur: 0.05, type: 'triangle', vol: 0.07 }); },
 };

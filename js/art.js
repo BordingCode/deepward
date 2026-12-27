@@ -1,6 +1,6 @@
 // Deepward pixel art, all generated in code at boot. 16×16 tiles, crisp scaling.
-import { T, TS, ORES, W, GROUND, SHAFT_X } from './data.js?v=3';
-import { RNG } from './rng.js?v=3';
+import { T, TS, ORES, W, GROUND, SHAFT_X } from './data.js?v=4';
+import { RNG } from './rng.js?v=4';
 
 const VARIANTS = 4;
 const mk = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
@@ -67,6 +67,33 @@ function tileSheet() {
       add(`${ore}_stone${v}`, (g, r, x, y) => { speckle(g, STONE, r, x, y); nuggets(g, ore, r, x, y); });
       add(`${ore}_deep${v}`, (g, r, x, y) => { speckle(g, DEEP, r, x, y); nuggets(g, ore, r, x, y); });
     }
+    add(`gravel${v}`, (g, r, x, y) => {
+      px(g, x, y, '#2a1c14', TS, TS);
+      for (let i = 0; i < 22; i++) {
+        const gx = x + r.int(0, 13), gy = y + r.int(0, 13), sz = r.int(2, 3);
+        px(g, gx, gy, r.chance(0.5) ? '#8a7866' : '#a08c76', sz, sz);
+        px(g, gx, gy + sz - 1, '#5a4a3c', sz, 1);
+        px(g, gx, gy, '#c4b29a');
+      }
+    });
+    add(`boulder${v}`, (g, r, x, y) => {
+      px(g, x, y, '#1c1720', TS, TS);
+      const cx = x + 8, cy = y + 8;
+      for (let yy = 0; yy < TS; yy++) for (let xx = 0; xx < TS; xx++) {
+        const d = Math.hypot(xx - 7.5, yy - 8) + (r.next() * 0.6);
+        if (d < 7.4) px(g, x + xx, y + yy, d < 5 ? '#7a7f8c' : '#5e6270');
+      }
+      px(g, cx - 4, cy - 4, '#a4a9b6', 3, 2); px(g, cx - 3, cy - 5, '#c0c4ce', 2, 1);
+      px(g, cx - 1, cy + 2, '#4a4d58', 4, 1); px(g, cx + 2, cy, '#4a4d58', 1, 3);
+    });
+    for (const b of ['dirt', 'stone', 'deep']) add(`oil_${b}${v}`, (g, r, x, y) => {
+      speckle(g, b === 'dirt' ? DIRT : b === 'stone' ? STONE : DEEP, r, x, y);
+      for (let yy = 3; yy < 13; yy++) for (let xx = 3; xx < 13; xx++) {
+        const d = Math.hypot(xx - 7.5, yy - 8) + r.next() * 0.8;
+        if (d < 4.8) px(g, x + xx, y + yy, d < 2.5 ? '#ffcf5a' : d < 3.8 ? '#e8932e' : '#8a4a14');
+      }
+      px(g, x + 6, y + 5, '#fff2c0', 2, 1);
+    });
     add(`walldirt${v}`, (g, r, x, y) => { speckle(g, DIRT, r, x, y); });
     add(`wallstone${v}`, (g, r, x, y) => { speckle(g, STONE, r, x, y); cracks(g, STONE, r, x, y); });
     add(`walldeep${v}`, (g, r, x, y) => { speckle(g, DEEP, r, x, y); cracks(g, DEEP, r, x, y); });
@@ -94,6 +121,9 @@ export function tileKey(t, base, v) {
     case T.HARD: return `hard${v}`;
     case T.GRASS: return `grass${v}`;
     case T.DEEP: return `deep${v}`;
+    case T.GRAVEL: return `gravel${v}`;
+    case T.BOULDER: return `boulder${v}`;
+    case T.OIL: return `oil_${base}${v}`;
     case T.COAL: return `coal_${base}${v}`;
     case T.COPPER: return `copper_${base}${v}`;
     case T.IRON: return `iron_${base}${v}`;
@@ -220,6 +250,12 @@ export function buildArt() {
   px(lg, 4, 0, '#9a6a36', 1, 16); px(lg, 12, 0, '#9a6a36', 1, 16);
   for (let y = 2; y < 16; y += 5) { px(lg, 5, y, '#b07a3c', 6, 1); px(lg, 5, y + 1, '#6a4220', 6, 1); }
   s.ladder = lad;
+  s.lantern = sprite([
+    '................', '................', '................', '.......oo.......',
+    '......o..o......', '.....oooooo.....', '.....oLLLLo.....', '.....oLXXLo.....',
+    '.....oLXXLo.....', '.....oLLLLo.....', '.....oooooo.....', '......oooo......',
+    '................', '................', '................', '................',
+  ]);
   // backpack sack (dropped pack marker)
   s.pack = sprite([
     '................', '................', '................', '................',

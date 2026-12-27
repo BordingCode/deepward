@@ -105,3 +105,8 @@ button:disabled { opacity: .45; }
 .node button { flex: none; min-width: 80px; padding: 9px 10px; font-size: 16px; background: var(--panel2); border: 2px solid var(--amber); border-radius: 8px; color: var(--amber); }
 .node button.lock { border-color: #4a3828; color: var(--dim); }
 button.go { position: sticky; bottom: 0; margin-top: 18px; }
+
+#reel-btn { min-width: 250px; white-space: nowrap; touch-action: none; -webkit-user-select: none; user-select: none; }
+#reel-btn.held { background: #ffd27a; transform: translateX(-50%) translateY(3px); box-shadow: 0 1px 0 #9a7a4a, 0 0 0 3px #2a1408; animation: none; }
+#reel-btn.blocked { background: #5a2a2a; color: #ffd2c8; box-shadow: 0 4px 0 #2a1010, 0 0 0 3px #000; animation: none; }
+#oil.blocked .track { border-color: var(--red); }

@@ -1,14 +1,14 @@
 // Deepward — boot, input, loop, HUD and panels.
-import { TS, ORES, TILES, BRANCHES, TREE } from './data.js?v=3';
+import { TS, ORES, TILES, BRANCHES, TREE } from './data.js?v=4';
 import {
-  createMeta, createRun, step, faint, reelUp, serialize, deserialize, nodeState, buyNode,
+  createMeta, createRun, step, faint, serialize, deserialize, nodeState, buyNode,
   packCount, packValue, depthOf, packFull,
-} from './world.js?v=3';
-import { buildArt } from './art.js?v=3';
-import { createRenderer } from './render.js?v=3';
-import { sfx, unlockAudio, isMuted, setMuted } from './audio.js?v=3';
+} from './world.js?v=4';
+import { buildArt } from './art.js?v=4';
+import { createRenderer } from './render.js?v=4';
+import { sfx, unlockAudio, isMuted, setMuted } from './audio.js?v=4';
 
-const SAVE_KEY = 'deepward_save_v2';
+const SAVE_KEY = 'deepward_save_v3';
 const STEP = 1 / 60;
 const $ = (s) => document.querySelector(s);
 
@@ -22,6 +22,7 @@ let screen = 'title';     // title | play | summary | village
 let R = null;
 let forcedDir = null;     // debug
 let beatT = 0, saveT = 0;
+let reelHeld = false, reelKey = false, forcedReel = false; // the Reel button is HELD, not tapped
 const keys = new Set();
 
 // ---------- save ----------
@@ -31,16 +32,19 @@ function save() {
 function loadSave() {
   try { return deserialize(JSON.parse(localStorage.getItem(SAVE_KEY))); } catch (e) { return null; }
 }
-localStorage.removeItem('deepward_save_v1'); // the old ladder version can't be continued
+for (const k of ['deepward_save_v1', 'deepward_save_v2']) localStorage.removeItem(k); // older versions can't be continued
 
 // ---------- input ----------
 const KEYMAP = { ArrowLeft: 'left', a: 'left', A: 'left', ArrowRight: 'right', d: 'right', D: 'right', ArrowUp: 'up', w: 'up', W: 'up', ArrowDown: 'down', s: 'down', S: 'down' };
 addEventListener('keydown', (e) => {
   if (KEYMAP[e.key]) { keys.add(KEYMAP[e.key]); e.preventDefault(); unlockAudio(); }
-  if ((e.key === 'r' || e.key === 'R' || e.key === ' ') && screen === 'play') { e.preventDefault(); doReel(); }
+  if (e.key === 'r' || e.key === 'R' || e.key === ' ') { e.preventDefault(); reelKey = true; unlockAudio(); }
 });
-addEventListener('keyup', (e) => { if (KEYMAP[e.key]) keys.delete(KEYMAP[e.key]); });
-addEventListener('blur', () => keys.clear());
+addEventListener('keyup', (e) => {
+  if (KEYMAP[e.key]) keys.delete(KEYMAP[e.key]);
+  if (e.key === 'r' || e.key === 'R' || e.key === ' ') reelKey = false;
+});
+addEventListener('blur', () => { keys.clear(); reelKey = false; reelHeld = false; });
 
 const stick = { active: false, id: null, ox: 0, oy: 0, x: 0, y: 0, moved: false, t0: 0 };
 function bindPointer(canvas) {
@@ -94,7 +98,7 @@ function hud() {
   const f = p.oil / p.maxOil;
   $('#oil-fill').style.width = (f * 100).toFixed(1) + '%';
   const need = Math.min(1, w.rope.needed / p.maxOil);
-  const showMark = p.underground && p.state !== 'reel' && isFinite(need);
+  const showMark = p.underground && p.state !== 'reel' && !w.rope.blocked && isFinite(need);
   const mark = $('#oil-mark');
   mark.style.display = showMark ? 'block' : 'none';
   if (showMark) mark.style.left = (need * 100).toFixed(1) + '%';
@@ -106,11 +110,18 @@ function hud() {
   $('#pack').textContent = `${w.pack.slots.length}/${w.pack.max}`;
   $('#pack-box').classList.toggle('full', packFull(w));
   $('#haul').textContent = packValue(w.pack.slots);
-  const canReel = screen === 'play' && p.underground && !w.done && p.state !== 'reel';
+  const canReel = screen === 'play' && p.underground && !w.done;
   const rb = $('#reel-btn');
   rb.classList.toggle('show', canReel);
-  rb.classList.toggle('urgent', canReel && margin < 20);
-  if (canReel) $('#reel-sub').textContent = isFinite(w.rope.dist) ? `${w.rope.dist} m of rope · ${Math.ceil(w.rope.dist / w.perks.reel)} s` : '';
+  rb.classList.toggle('blocked', canReel && w.rope.blocked);
+  rb.classList.toggle('held', p.state === 'reel');
+  rb.classList.toggle('urgent', canReel && !w.rope.blocked && p.state !== 'reel' && margin < 20);
+  if (canReel) {
+    $('#reel-main').textContent = w.rope.blocked ? '✕ Rope blocked' : p.state === 'reel' ? '⇡ Reeling…' : '⇡ Hold to reel up';
+    $('#reel-sub').textContent = w.rope.blocked ? 'Hold to climb to the rock, then dig up'
+      : `${w.rope.dist} m of rope · ${Math.ceil(w.rope.dist / w.perks.reel)} s home`;
+  }
+  $('#oil').classList.toggle('blocked', canReel && w.rope.blocked);
   $('#hint').classList.toggle('show', screen === 'play' && !p.underground && meta.stats.runs === 0 && !w.done);
 }
 
@@ -134,13 +145,32 @@ function handleEvents() {
         R.burst(e.x * TS + 8, e.y * TS + 8, cols, 12, 70);
         if (e.ore && e.kept) { sfx.ore(ORES[e.ore].note); R.floater(e.x * TS + 8, e.y * TS + 4, (e.n > 1 ? '2× ' : '+') + ORES[e.ore].name, ORES[e.ore].shine); }
         if (e.ore && !e.kept) R.floater(e.x * TS + 8, e.y * TS + 4, 'pack full', '#ff9a7a');
+        if (e.oil) { sfx.oil(); R.floater(e.x * TS + 8, e.y * TS + 4, `+${Math.round(e.oil * 1.1)} s light`, '#ffd27a'); }
         break;
       }
       case 'land':
         sfx.land(e.dmg);
         if (e.dmg) { R.shake = 2; R.floater(e.x * TS + 8, e.y * TS, '−' + '♥'.repeat(e.dmg), '#ff6a6a'); }
         break;
-      case 'no_grip': sfx.nope(); toast('Nothing to hold on to up there. Dig a tunnel to climb.'); break;
+      case 'no_climb': sfx.nope(); toast('Too high to climb. Hold the rope button to be winched up.'); break;
+      case 'creak': sfx.creak(TILES[e.tile].mat); break;
+      case 'rock_drop': sfx.rumble(); R.shake = Math.max(R.shake, 0.6); break;
+      case 'rock_land':
+        sfx.thud(e.dist); R.shake = Math.max(R.shake, e.dist > 2 ? 1.6 : 0.9);
+        R.burst(e.x * TS + 8, e.y * TS + 14, TILES[e.tile].mat === 'soft' ? ['#a08c76', '#5a4a3c'] : ['#7a7f8c', '#4a4d58'], 10, 50);
+        break;
+      case 'rock_hit':
+        sfx.land(e.dmg || 1); R.shake = 2.5;
+        R.burst(e.x * TS + 8, e.y * TS + 8, ['#a4a9b6', '#5e6270', '#c4b29a'], 16, 90);
+        R.floater(e.x * TS + 8, e.y * TS, e.dmg ? '−' + '♥'.repeat(e.dmg) : 'helmet!', e.dmg ? '#ff6a6a' : '#e9d3a6');
+        break;
+      case 'rope_blocked': sfx.nope(); toast('Rock blocks your rope! Hold the rope to climb up to it, then dig through.', 3800, true); break;
+      case 'rope_end': sfx.nope(); toast('The rope only reaches this far. Dig up through the rock.'); break;
+      case 'rope_clear': sfx.reel(); toast('The rope runs free again.'); break;
+      case 'hop': sfx.step(); break;
+      case 'lantern':
+        sfx.oil(); R.floater(e.x * TS + 8, e.y * TS, `+${Math.round(e.oil * 1.1)} s light`, '#ffd27a');
+        break;
       case 'need_pick': sfx.nope(); toast('Deeprock! You need the Tempered pick from the skill tree.'); break;
       case 'too_deep': sfx.nope(); toast('Something solid blocks the way deeper down… (coming in a later update)'); break;
       case 'bump': sfx.nope(); break;
@@ -161,9 +191,7 @@ function handleEvents() {
   }
   w.events.length = 0;
 }
-function doReel() {
-  if (run && reelUp(run)) { handleEvents(); sfx.click(); }
-}
+
 
 // ---------- screens ----------
 function show(id) {
@@ -210,10 +238,15 @@ function showSummary(e) {
     const why = {
       oil: `Your lamp went out ${e.depth} m down.`,
       fall: `You fell ${e.dist} m and blacked out.`,
+      rock: `Falling rock knocked you out ${e.depth} m down.`,
     }[e.reason] || 'You fainted.';
-    const tip = e.reason === 'fall'
-      ? 'Falls of 4 m or more hurt. Open caves have nothing to hold on to. Look before you step.'
-      : 'Reel up when the oil reaches the white marker on the bar. That marker is what the trip home costs.';
+    const tip = {
+      fall: 'Falls of 3 m or more hurt. Look before you step into a cave.',
+      rock: 'Loose rock creaks and drips dust for a second before it falls. When you hear it, step aside.',
+      oil: e.blocked
+        ? 'Your rope was blocked by fallen rock. Keep your tunnel clear, or dig a new way up early.'
+        : 'Hold the rope button when the oil reaches the white marker on the bar. That marker is what the trip home costs.',
+    }[e.reason] || '';
     html = `<h2>You fainted</h2>
       <p class="why">${why}</p>
       <p class="tip">${tip}</p>
@@ -249,7 +282,14 @@ function renderVillage() {
 }
 
 function wire() {
-  $('#reel-btn').onclick = () => doReel();
+  const rb = $('#reel-btn');
+  const down = (e) => { e.preventDefault(); unlockAudio(); reelHeld = true; try { rb.setPointerCapture(e.pointerId); } catch (_) {} };
+  const up = () => { reelHeld = false; };
+  rb.addEventListener('pointerdown', down);
+  rb.addEventListener('pointerup', up);
+  rb.addEventListener('pointercancel', up);
+  rb.addEventListener('lostpointercapture', up);
+  rb.addEventListener('contextmenu', (e) => e.preventDefault());
   $('#summary-next').onclick = () => { sfx.click(); renderVillage(); };
   $('#village-go').onclick = () => { unlockAudio(); sfx.click(); newDive(); };
   const mute = $('#mute-btn');
@@ -262,7 +302,7 @@ function wire() {
 // ---------- loop ----------
 function update(dt) {
   if (screen !== 'play' || !run) return;
-  step(run, dt, currentDir());
+  step(run, dt, currentDir(), reelHeld || reelKey || forcedReel);
   handleEvents();
   const p = run.player;
   if (p.underground && !run.done && (p.oil <= 0 || (p.state !== 'reel' && p.oil < run.rope.needed))) {
@@ -304,7 +344,7 @@ function boot() {
     get run() { return run; }, get meta() { return meta; }, get screen() { return screen; },
     tp(x, y) { const p = run.player; p.x = p.rx = x; p.y = p.ry = y; p.state = 'idle'; },
     give(ore, n = 1) { for (let i = 0; i < n; i++) { const s = run.pack.slots.find((q) => q.ore === ore && q.n < run.perks.stack); if (s) s.n++; else if (run.pack.slots.length < run.pack.max) run.pack.slots.push({ ore, n: 1 }); } },
-    oil(v) { run.player.oil = v; }, coins(n) { meta.coins = n; }, reel() { doReel(); },
+    oil(v) { run.player.oil = v; }, coins(n) { meta.coins = n; }, reel(on = true) { forcedReel = on; },
     hold(dir) { forcedDir = dir; },
     state() { const p = run.player; return { screen, x: p.x, y: p.y, depth: depthOf(p.y), state: p.state, oil: +p.oil.toFixed(1), needed: +run.rope.needed.toFixed(1), rope: run.rope.dist, hearts: p.hearts, coins: meta.coins, pack: packCount(run.pack.slots), done: run.done && run.done.kind }; },
   };

@@ -1,8 +1,8 @@
 // Deepward renderer: world -> low-res game canvas -> crisp upscale to the screen.
-import { T, TS, TILES, W, H, GROUND, DIRT_DEPTH, DEEP_DEPTH, SHAFT_X } from './data.js?v=3';
-import { art, tileKey } from './art.js?v=3';
-import { hash2 } from './rng.js?v=3';
-import { tileAt } from './world.js?v=3';
+import { T, TS, TILES, W, H, GROUND, DIRT_DEPTH, DEEP_DEPTH, SHAFT_X } from './data.js?v=4';
+import { art, tileKey } from './art.js?v=4';
+import { hash2 } from './rng.js?v=4';
+import { tileAt } from './world.js?v=4';
 
 const mk = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
 const UI_FONT = '700 {s}px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
@@ -76,6 +76,7 @@ export function createRenderer(screen) {
     const x0 = Math.max(0, Math.floor(cx / TS)), x1 = Math.min(W - 1, Math.floor((cx + R.gw) / TS));
     const y0 = Math.max(GROUND, Math.floor(cy / TS)), y1 = Math.min(H - 1, Math.floor((cy + R.gh) / TS));
     const glints = [];
+    const lights = [];
     for (let y = y0; y <= y1; y++) {
       const d = y - GROUND;
       const base = d < DIRT_DEPTH ? 'dirt' : d < DEEP_DEPTH ? 'stone' : 'deep';
@@ -83,15 +84,23 @@ export function createRenderer(screen) {
         const t = w.tiles[y * W + x];
         const sx = x * TS - cx, sy = y * TS - cy;
         const v = Math.floor(hash2(x, y, 3) * 4);
-        if (t === T.AIR) {
+        if (t === T.AIR || t === T.LANTERN) {
           const [img, ax, ay] = art.tiles[`wall${base}${v}`];
           g.drawImage(img, ax, ay, TS, TS, sx, sy, TS, TS);
           if (TILES[tileAt(w, x, y - 1)].solid) { g.fillStyle = 'rgba(0,0,0,0.35)'; g.fillRect(sx, sy, TS, 3); }
           if (TILES[tileAt(w, x - 1, y)].solid) { g.fillStyle = 'rgba(0,0,0,0.25)'; g.fillRect(sx, sy, 2, TS); }
           if (TILES[tileAt(w, x + 1, y)].solid) { g.fillStyle = 'rgba(0,0,0,0.25)'; g.fillRect(sx + TS - 2, sy, 2, TS); }
+          if (t === T.LANTERN) { g.drawImage(art.sprites.lantern, sx, sy + 4); lights.push([sx + 8, sy + 11, 3.2, x, y]); }
         } else {
           const [img, ax, ay] = art.tiles[tileKey(t, base, v)];
-          g.drawImage(img, ax, ay, TS, TS, sx, sy, TS, TS);
+          let ox = 0, oy = 0;
+          const cr = w.creaks.get(y * W + x);
+          if (cr !== undefined) { // creaking: shake and trickle dust — the warning
+            ox = Math.round((Math.random() - 0.5) * 2.4); oy = Math.random() < 0.3 ? 1 : 0;
+            if (Math.random() < 0.35) R.parts.push({ x: x * TS + 2 + Math.random() * 12, y: y * TS + TS, vx: 0, vy: 20, life: 0.5, t: 0, c: Math.random() < 0.5 ? '#c4b29a' : '#8a7866', s: 1 });
+          }
+          g.drawImage(img, ax, ay, TS, TS, sx + ox, sy + oy, TS, TS);
+          if (t === T.OIL) lights.push([sx + 8, sy + 8, 1.6, x, y]);
           if (y > GROUND && tileAt(w, x, y - 1) === T.AIR) { g.fillStyle = 'rgba(255,230,200,0.16)'; g.fillRect(sx, sy, TS, 1); }
           if (tileAt(w, x, y + 1) === T.AIR) { g.fillStyle = 'rgba(0,0,0,0.3)'; g.fillRect(sx, sy + TS - 2, TS, 2); }
           if (w.perks.eye && TILES[t].ore) glints.push([sx + 8, sy + 8, x, y]);
@@ -106,6 +115,13 @@ export function createRenderer(screen) {
       g.fillStyle = 'rgba(10,6,4,0.8)';
       const C = [[[7, 6], [8, 7], [8, 8], [7, 9]], [[5, 4], [6, 5], [10, 9], [11, 10], [4, 11], [5, 10]], [[2, 2], [3, 3], [12, 3], [13, 2], [3, 13], [12, 12], [13, 13], [8, 2], [8, 13]]];
       for (let s = 0; s < stage; s++) for (const [a, b] of C[s]) g.fillRect(sx + a, sy + b, 1, 1);
+    }
+
+    // falling rocks
+    for (const r of w.rocks) {
+      const base = r.y - GROUND < DIRT_DEPTH ? 'dirt' : r.y - GROUND < DEEP_DEPTH ? 'stone' : 'deep';
+      const [img, ax, ay] = art.tiles[tileKey(r.tile, base, 0)];
+      g.drawImage(img, ax, ay, TS, TS, Math.round(r.x * TS - cx), Math.round(r.fy * TS - cy), TS, TS);
     }
 
     // the rope: from the winch wheel, down the shaft, along the way home, to the miner
@@ -141,6 +157,10 @@ export function createRenderer(screen) {
     if (p.oil <= 0) lampR = (1 + Math.random() * 0.3) * TS; // ember glow
     const plx = (pcx - cx) / 2, ply = (pcy - cy - 3) / 2;
     banded(lg, plx, ply, lampR / 2);
+    for (const [lx, ly, rad, tx2, ty2] of lights) {
+      const fl = 0.9 + 0.1 * Math.sin(R.time * 7 + tx2 * 3 + ty2);
+      banded(lg, lx / 2, ly / 2, (rad * TS * fl) / 2, 3, 0.45);
+    }
     for (const [gx, gy, tx2, ty2] of glints) {
       const tw = 0.5 + 0.5 * Math.sin(R.time * 2.5 + hash2(tx2, ty2, 5) * 6.28);
       banded(lg, gx / 2, gy / 2, (2 + tw * 2), 2, 0.5);
@@ -191,6 +211,7 @@ export function createRenderer(screen) {
 function drawRope(g, w, cx, cy) {
   const p = w.player;
   if (!p.underground && p.state !== 'reel') return;
+  if (w.rope.blocked && p.state !== 'reel') return drawSnappedRope(g, w, cx, cy);
   let pts;
   if (p.state === 'reel' && p.reel) {
     const i = Math.floor(p.reel.pos);
@@ -212,6 +233,14 @@ function drawRope(g, w, cx, cy) {
   g.stroke();
 }
 
+// blocked: the rope hangs from the miner and goes nowhere (drawn red-brown, short)
+function drawSnappedRope(g, w, cx, cy) {
+  const p = w.player;
+  const x = Math.round(p.rx * TS + 8 - cx) + 0.5, y = Math.round(p.ry * TS + 2 - cy) + 0.5;
+  g.strokeStyle = '#b0563a'; g.lineWidth = 1;
+  g.beginPath(); g.moveTo(x, y); g.lineTo(x - 2, y - 6); g.lineTo(x + 1, y - 11); g.stroke();
+}
+
 // concentric cut-outs: crisp pixel "bands" of light
 function banded(lg, x, y, r, bands = 4, strength = 0.42) {
   for (let i = bands; i >= 1; i--) {
@@ -228,13 +257,13 @@ function drawPlayer(g, w, cx, cy) {
   let img = S.idle, pick = null;
   const clinging = !TILES[tileAt(w, p.x, p.y + 1)].solid;
   if (p.state === 'move') {
-    const vertical = p.fx === p.x;
+    const vertical = p.fx === p.x || p.moveKind === 'hop';
     const ph = Math.floor((p.t / p.dur) * 2) % 2;
     img = vertical ? (ph ? S.climb1 : S.climb2) : (ph ? S.walk1 : S.walk2);
   } else if (p.state === 'fall') img = S.fall;
   else if (p.state === 'reel') img = Math.floor(w.time * 4) % 2 ? S.climb1 : S.climb2;
   else if (p.state === 'dig' && p.dig) pick = p.dig.hitT > 0.08 ? S.pickUp : S.pickDown;
-  else if (clinging && p.y >= GROUND) img = S.climb1;
+  else if (p.hang) img = Math.floor(w.time * 2) % 2 ? S.climb1 : S.climb2;
   const flip = p.facing < 0;
   g.save();
   if (flip) { g.translate(sx + 16, sy); g.scale(-1, 1); } else g.translate(sx, sy);

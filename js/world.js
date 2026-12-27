@@ -3,14 +3,19 @@
 // Two layers of state:
 //   meta — survives between runs: coins, skill tree levels, lifetime stats.
 //   run  — one dive into a freshly generated mine (the `w` passed around here, with w.meta).
+//
+// v4 core: gravity. Loose rock creaks, then falls when its support is dug away. You stand
+// only on solid ground (no wall-clinging). Going up = step onto a 1-tile ledge, or HOLD the
+// rope: it winches you along your real tunnel, and a rockfall can block it.
 import {
   T, TILES, ORES, W, H, GROUND, SHAFT_X, DEEP_DEPTH, OIL_DRAIN, OIL_BASE, PACK_BASE, HEARTS,
-  FALL_HURT, GRAVITY, MAX_FALL, WALK_TIME, CLIMB_DOWN_TIME, CLIMB_UP_TIME, REEL_BASE, TREE,
-} from './data.js?v=3';
-import { generate } from './gen.js?v=3';
-import { RNG } from './rng.js?v=3';
+  FALL_HURT, GRAVITY, MAX_FALL, WALK_TIME, CLIMB_DOWN_TIME, HOP_TIME, REEL_BASE, TREE,
+  CREAK_TIME, CHAIN_CREAK, ROCK_HURT,
+} from './data.js?v=4';
+import { generate } from './gen.js?v=4';
+import { RNG } from './rng.js?v=4';
 
-export const SAVE_VERSION = 2;
+export const SAVE_VERSION = 3;
 const DIRS = { left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1] };
 
 // ---------- meta + skill tree ----------
@@ -53,7 +58,7 @@ export function perks(meta) {
     double: 0.15 * lvl(meta, 'double'),
     reel: REEL_BASE + 1 * lvl(meta, 'winch'),
     fallBonus: lvl(meta, 'boots'),
-    climbTime: lvl(meta, 'claws') ? CLIMB_UP_TIME / 2 : CLIMB_UP_TIME,
+    helmet: lvl(meta, 'helmet'),
   };
 }
 
@@ -68,10 +73,13 @@ export function createRun(meta, seed = (Date.now() ^ (Math.random() * 1e9)) >>> 
       x: SHAFT_X, y: GROUND - 1, rx: SHAFT_X, ry: GROUND - 1,
       state: 'idle', t: 0, dur: 0, fx: 0, fy: 0, vy: 0, fallFrom: 0, facing: 1, dig: null,
       hearts: HEARTS, maxHearts: HEARTS, oil: pk.maxOil, maxOil: pk.maxOil, ember: pk.ember,
-      underground: false, warned: 0, deepest: 0, reel: null,
+      underground: false, warned: 0, deepest: 0, reel: null, hang: false,
     },
     pack: { max: pk.packMax, slots: [] },
-    rope: { path: [], dist: 0, needed: 0, t: 0 },
+    rope: { path: [], dist: 0, needed: 0, t: 0, blocked: false },
+    checks: [],          // tiles to test for "lost its support" ([idx, chain])
+    creaks: new Map(),   // idx -> seconds left before the rock drops
+    rocks: [],           // falling rocks: { x, y, fy, vy, tile, from }
     done: null,          // set when the run ends: { kind: 'home' | 'faint', ... }
     dug: 0,
     events: [], time: 0, cool: {},
@@ -87,10 +95,8 @@ export function tileAt(w, x, y) {
   return w.tiles[idx(x, y)];
 }
 export const isSolid = (w, x, y) => TILES[tileAt(w, x, y)].solid;
-// You stand on solid ground, or cling to a wall beside you.
-export function supported(w, x, y) {
-  return isSolid(w, x, y + 1) || isSolid(w, x - 1, y) || isSolid(w, x + 1, y);
-}
+// You stand only on solid ground (or hang on the rope).
+export const supported = (w, x, y) => isSolid(w, x, y + 1);
 export const depthOf = (y) => Math.max(0, y - (GROUND - 1));
 export function packCount(slots) { return slots.reduce((s, sl) => s + sl.n, 0); }
 export function packValue(slots) { return slots.reduce((s, sl) => s + sl.n * ORES[sl.ore].value, 0); }
@@ -122,6 +128,78 @@ export function addOre(w, ore) {
 export function packFull(w) {
   return w.pack.slots.length >= w.pack.max && w.pack.slots.every((s) => s.n >= w.perks.stack);
 }
+function addOil(w, amt) {
+  const p = w.player;
+  const before = p.oil;
+  p.oil = Math.min(p.maxOil, p.oil + amt);
+  if (p.oil - w.rope.needed > 20) p.warned = 0; // warnings can fire again later
+  return p.oil - before;
+}
+
+// ---------- gravity: loose rock ----------
+function setTile(w, x, y, t) {
+  w.tiles[idx(x, y)] = t;
+  if (!TILES[t].solid) w.checks.push([idx(x, y - 1), false]); // whatever rested on this may now hang free
+}
+
+function processChecks(w) {
+  if (!w.checks.length) return;
+  const list = w.checks; w.checks = [];
+  for (const [i, chain] of list) {
+    if (i < 0 || w.creaks.has(i)) continue;
+    const x = i % W, y = (i / W) | 0;
+    if (!TILES[w.tiles[i]].loose || isSolid(w, x, y + 1)) continue;
+    w.creaks.set(i, chain ? CHAIN_CREAK : CREAK_TIME);
+    if (!chain) emit(w, 'creak', { x, y, tile: w.tiles[i] });
+  }
+}
+
+function updateCreaks(w, dt) {
+  for (const [i, t] of w.creaks) {
+    const left = t - dt;
+    if (left > 0) { w.creaks.set(i, left); continue; }
+    w.creaks.delete(i);
+    const x = i % W, y = (i / W) | 0;
+    const tile = w.tiles[i];
+    if (!TILES[tile].loose || isSolid(w, x, y + 1)) continue; // something propped it up
+    w.tiles[i] = T.AIR;
+    w.rocks.push({ x, y, fy: y, vy: 1, tile, from: y });
+    w.checks.push([idx(x, y - 1), true]); // the rock on top follows almost at once
+    emit(w, 'rock_drop', { x, y, tile });
+    w.rope.t = 0;
+  }
+}
+
+function updateRocks(w, dt) {
+  const p = w.player;
+  for (let k = w.rocks.length - 1; k >= 0; k--) {
+    const r = w.rocks[k];
+    r.vy = Math.min(MAX_FALL, r.vy + GRAVITY * dt);
+    r.fy += r.vy * dt;
+    let landed = false;
+    while (r.fy >= r.y + 1) {
+      if (isSolid(w, r.x, r.y + 1)) { landed = true; break; }
+      r.y++;
+    }
+    if (landed) r.fy = r.y;
+    // does it hit the miner?
+    if (p.state !== 'fainted' && Math.abs(p.rx - r.x) < 0.65 && Math.abs(p.ry - r.fy) < 0.75) {
+      const dist = r.y - r.from;
+      const dmg = Math.max(0, (dist >= 3 ? ROCK_HURT[1] : ROCK_HURT[0]) - w.perks.helmet);
+      p.hearts = Math.max(0, p.hearts - dmg);
+      w.rocks.splice(k, 1);
+      emit(w, 'rock_hit', { x: r.x, y: Math.round(r.fy), dmg, tile: r.tile });
+      if (p.hearts <= 0) { faint(w, 'rock'); return; }
+      continue;
+    }
+    if (landed) {
+      w.tiles[idx(r.x, r.y)] = r.tile;   // it comes to rest and fills the gap (a lantern there is buried)
+      w.rocks.splice(k, 1);
+      emit(w, 'rock_land', { x: r.x, y: r.y, dist: r.y - r.from, tile: r.tile });
+      w.rope.t = 0;
+    }
+  }
+}
 
 // ---------- the rope: shortest open path from the miner up to the surface ----------
 export function ropePath(w, sx, sy) {
@@ -147,42 +225,105 @@ export function ropePath(w, sx, sy) {
   }
   return null;
 }
+// When the way home is blocked: the path to the highest open tile you can reach (the rock face).
+export function ropeReach(w, sx, sy) {
+  const prev = new Int32Array(W * H).fill(-1);
+  const start = idx(sx, sy);
+  prev[start] = start;
+  const q = [start];
+  let best = start;
+  for (let qi = 0; qi < q.length; qi++) {
+    const c = q[qi], cy = (c / W) | 0, cx = c % W;
+    if (cy < ((best / W) | 0)) best = c;
+    for (const [dx, dy] of [[0, -1], [-1, 0], [1, 0], [0, 1]]) {
+      const nx = cx + dx, ny = cy + dy;
+      if (nx < 0 || nx >= W || ny < 0 || ny >= H) continue;
+      const n = idx(nx, ny);
+      if (prev[n] !== -1 || TILES[w.tiles[n]].solid) continue;
+      prev[n] = c; q.push(n);
+    }
+  }
+  const path = [];
+  for (let k = best; ; k = prev[k]) { path.push([k % W, (k / W) | 0]); if (k === start) break; }
+  return path.reverse();
+}
+
 function updateRope(w) {
   const p = w.player;
   const path = ropePath(w, p.x, p.y);
+  const wasBlocked = w.rope.blocked;
   w.rope.path = path || [];
+  w.rope.blocked = !path;
   w.rope.dist = path ? path.length - 1 : Infinity;
   // oil the trip home will burn, with a little safety margin
   w.rope.needed = path ? (w.rope.dist / w.perks.reel) * OIL_DRAIN * 1.1 + 1 : Infinity;
+  if (w.rope.blocked && !wasBlocked && p.underground) emit(w, 'rope_blocked');
+  if (!w.rope.blocked && wasBlocked && p.underground) emit(w, 'rope_clear');
 }
 
-// Start the winch. Returns false if there's no way up (shouldn't happen: you dug in).
-export function reelUp(w) {
+function startReel(w) {
   const p = w.player;
-  if (!p.underground || p.state === 'fainted' || p.state === 'reel') return false;
   updateRope(w);
-  if (!w.rope.path.length || w.rope.dist === Infinity) return false;
-  p.state = 'reel'; p.dig = null;
-  p.reel = { path: w.rope.path, pos: 0 };
+  // blocked: the rope still pulls you up as far as the open tunnel goes, to the rock face
+  const path = w.rope.blocked ? ropeReach(w, p.x, p.y) : w.rope.path;
+  if (path.length < 2) { if (w.rope.blocked) nag(w, 'rope_end', {}, 1.5); return false; }
+  p.state = 'reel'; p.dig = null; p.hang = false;
+  p.reel = { path, i: 0, t: 0 };
   emit(w, 'reel');
   return true;
 }
 
+// Reel one tile along the rope; at each tile the route is re-checked (rocks may have fallen).
+function stepReel(w, dt, held) {
+  const p = w.player, r = p.reel;
+  const a = r.path[r.i], b = r.path[r.i + 1];
+  r.t += dt * w.perks.reel;
+  const k = Math.min(1, r.t);
+  p.rx = a[0] + (b[0] - a[0]) * k; p.ry = a[1] + (b[1] - a[1]) * k;
+  if (b[0] !== a[0]) p.facing = b[0] > a[0] ? 1 : -1;
+  if (k < 1) return;
+  if (isSolid(w, b[0], b[1])) { // a rock landed right in front of us: stop where we were
+    p.x = a[0]; p.y = a[1]; p.rx = p.x; p.ry = p.y; hangOrStand(w); updateRope(w); return;
+  }
+  p.x = b[0]; p.y = b[1]; p.rx = p.x; p.ry = p.y;
+  enterTile(w);
+  if (p.y < GROUND) { arriveHome(w); return; }
+  if (!held) { hangOrStand(w); updateRope(w); return; }
+  const path = ropePath(w, p.x, p.y) || ropeReach(w, p.x, p.y);
+  if (path.length < 2) { hangOrStand(w); updateRope(w); emit(w, 'rope_end'); return; }
+  p.reel = { path, i: 0, t: r.t - 1 };
+}
+
+function hangOrStand(w) {
+  const p = w.player;
+  p.reel = null;
+  p.state = 'idle';
+  p.hang = !supported(w, p.x, p.y);
+  if (p.hang) emit(w, 'hang');
+}
+
 // ---------- the step ----------
-export function step(w, dt, dir) {
+// dir: 'left'|'right'|'up'|'down'|null — reel: is the Reel button held?
+export function step(w, dt, dir, reel = false) {
   if (w.done) return;
   w.time += dt;
   const p = w.player;
 
+  processChecks(w);
+  updateCreaks(w, dt);
+  updateRocks(w, dt);
+  if (w.done) return;
+
   // lamp oil burns underground
-  if (p.y >= GROUND || p.state === 'reel') {
+  const below = p.y >= GROUND || p.state === 'reel';
+  if (below) {
     if (!p.underground) { p.underground = true; emit(w, 'descend'); }
     w.rope.t -= dt;
     if (w.rope.t <= 0 && p.state !== 'reel') { w.rope.t = 0.2; updateRope(w); }
     if (p.oil > 0) {
       p.oil = Math.max(0, p.oil - OIL_DRAIN * dt);
       const margin = p.oil - w.rope.needed; // oil left after the trip home
-      if (p.state !== 'reel') {
+      if (p.state !== 'reel' && !w.rope.blocked) {
         if (margin < 20 && p.warned < 1) { p.warned = 1; emit(w, 'go_soon'); }
         if (margin < 0 && p.warned < 2) { p.warned = 2; emit(w, 'must_go'); }
       }
@@ -191,30 +332,22 @@ export function step(w, dt, dir) {
       p.ember = Math.max(0, p.ember - dt);
     }
     if (p.oil <= 0 && p.ember <= 0) { faint(w, 'oil'); return; }
-  } else if (p.underground) {
-    // climbed out by hand
-    arriveHome(w);
+  } else if (p.underground && p.state === 'idle') {
+    arriveHome(w); // stepped out onto the grass by hand
     return;
   }
 
+  // the rope: hold to be winched up, let go to stop
+  if (reel && p.underground && (p.state === 'idle' || p.state === 'dig')) { if (startReel(w)) return; }
+
   switch (p.state) {
-    case 'reel': {
-      const r = p.reel;
-      r.pos = Math.min(r.path.length - 1, r.pos + w.perks.reel * dt);
-      const i = Math.floor(r.pos), f = r.pos - i;
-      const a = r.path[i], b = r.path[Math.min(i + 1, r.path.length - 1)];
-      p.rx = a[0] + (b[0] - a[0]) * f; p.ry = a[1] + (b[1] - a[1]) * f;
-      p.x = Math.round(p.rx); p.y = Math.round(p.ry);
-      if (b[0] !== a[0]) p.facing = b[0] > a[0] ? 1 : -1;
-      if (r.pos >= r.path.length - 1) { p.x = b[0]; p.y = b[1]; p.rx = p.x; p.ry = p.y; arriveHome(w); }
-      break;
-    }
+    case 'reel': stepReel(w, dt, reel); break;
     case 'move': {
       p.t += dt;
       const k = Math.min(1, p.t / p.dur);
       p.rx = p.fx + (p.x - p.fx) * k;
       p.ry = p.fy + (p.y - p.fy) * k;
-      if (k >= 1) { p.state = 'idle'; p.rx = p.x; p.ry = p.y; enterTile(w); }
+      if (k >= 1) { p.state = 'idle'; p.rx = p.x; p.ry = p.y; if (p.moveKind === 'rope') p.hang = !supported(w, p.x, p.y); enterTile(w); }
       break;
     }
     case 'dig': {
@@ -239,7 +372,7 @@ export function step(w, dt, dir) {
     }
     case 'idle':
     default: {
-      if (!supported(w, p.x, p.y)) { startFall(w); break; }
+      if (!p.hang && !supported(w, p.x, p.y)) { startFall(w); break; }
       if (dir) act(w, dir);
     }
   }
@@ -247,7 +380,7 @@ export function step(w, dt, dir) {
 
 function startFall(w) {
   const p = w.player;
-  p.state = 'fall'; p.vy = 3; p.fallFrom = p.y; p.ry = p.y; p.rx = p.x;
+  p.state = 'fall'; p.hang = false; p.vy = 3; p.fallFrom = p.y; p.ry = p.y; p.rx = p.x;
 }
 
 function land(w) {
@@ -261,9 +394,16 @@ function land(w) {
   if (p.hearts <= 0) faint(w, 'fall', { dist });
 }
 
-function beginMove(w, nx, ny, dur) {
+function beginMove(w, nx, ny, dur, kind = 'walk') {
   const p = w.player;
-  p.fx = p.x; p.fy = p.y; p.x = nx; p.y = ny; p.t = 0; p.dur = dur; p.state = 'move';
+  p.hang = false;
+  p.fx = p.x; p.fy = p.y; p.x = nx; p.y = ny; p.t = 0; p.dur = dur; p.state = 'move'; p.moveKind = kind;
+}
+
+// Can we step up onto a 1-tile ledge on side dx?
+function canHop(w, dx) {
+  const p = w.player;
+  return isSolid(w, p.x + dx, p.y) && !isSolid(w, p.x + dx, p.y - 1) && !isSolid(w, p.x, p.y - 1);
 }
 
 function act(w, dir) {
@@ -271,16 +411,27 @@ function act(w, dir) {
   const [dx, dy] = DIRS[dir];
   if (dx) p.facing = dx;
   const tx = p.x + dx, ty = p.y + dy;
-  if (isSolid(w, tx, ty)) { tryDig(w, tx, ty, dir); return; }
+
   if (dir === 'up') {
-    if (ty < 0 || p.y < GROUND) return;               // open sky: nothing to climb
-    if (ty >= GROUND && !supported(w, tx, ty)) { nag(w, 'no_grip'); return; } // nothing to hold on to up there
-    beginMove(w, tx, ty, w.perks.climbTime);
-  } else if (dir === 'down') {
-    beginMove(w, tx, ty, CLIMB_DOWN_TIME);
-  } else {
-    beginMove(w, tx, ty, WALK_TIME);
+    if (isSolid(w, tx, ty)) { tryDig(w, tx, ty, dir); return; }
+    if (p.y < GROUND && !p.underground) return; // open sky
+    if (p.hang) { beginMove(w, p.x, p.y - 1, 0.7, 'rope'); return; } // pull yourself up the rope (slower than the winch)
+    for (const side of [p.facing, -p.facing]) {
+      if (canHop(w, side) && !p.hang) { p.facing = side; beginMove(w, p.x + side, p.y - 1, HOP_TIME, 'hop'); emit(w, 'hop'); return; }
+    }
+    nag(w, 'no_climb');
+    return;
   }
+  if (dir === 'down') {
+    if (isSolid(w, tx, ty)) { tryDig(w, tx, ty, dir); return; }
+    if (p.hang) { p.hang = false; startFall(w); return; } // let go of the rope
+    beginMove(w, tx, ty, CLIMB_DOWN_TIME, 'down');
+    return;
+  }
+  // sideways: step up a 1-tile ledge, else dig the wall, else walk
+  if (!p.hang && canHop(w, dx)) { beginMove(w, tx, p.y - 1, HOP_TIME, 'hop'); emit(w, 'hop'); return; }
+  if (isSolid(w, tx, ty)) { tryDig(w, tx, ty, dir); return; }
+  beginMove(w, tx, ty, WALK_TIME);
 }
 
 function tryDig(w, x, y, dir) {
@@ -295,16 +446,19 @@ function tryDig(w, x, y, dir) {
 function finishDig(w) {
   const p = w.player;
   const d = p.dig;
-  w.tiles[idx(d.x, d.y)] = T.AIR;
+  setTile(w, d.x, d.y, T.AIR);
   w.dug++;
-  const ore = TILES[d.tile].ore || null;
+  const def = TILES[d.tile];
+  const ore = def.ore || null;
   let kept = false, n = 0;
   if (ore) {
     const tries = w.rng.chance(w.perks.double) ? 2 : 1;
     for (let i = 0; i < tries; i++) if (addOre(w, ore)) n++;
     kept = n > 0;
   }
-  emit(w, 'dug', { x: d.x, y: d.y, tile: d.tile, ore, kept, n });
+  let oil = 0;
+  if (def.oil) oil = addOil(w, def.oil);
+  emit(w, 'dug', { x: d.x, y: d.y, tile: d.tile, ore, kept, n, oil });
   if (ore && !kept) nag(w, 'pack_full', {}, 2);
   p.state = 'idle'; p.dig = null;
   w.rope.t = 0; // refresh the rope next step
@@ -314,12 +468,17 @@ function enterTile(w) {
   const p = w.player;
   const dep = depthOf(p.y);
   if (dep > p.deepest) p.deepest = dep;
+  if (p.y >= 0 && tileAt(w, p.x, p.y) === T.LANTERN) {
+    w.tiles[idx(p.x, p.y)] = T.AIR;
+    const got = addOil(w, TILES[T.LANTERN].oil);
+    emit(w, 'lantern', { x: p.x, y: p.y, oil: got });
+  }
 }
 
 // ---------- ending a run ----------
 function arriveHome(w) {
   const p = w.player, m = w.meta;
-  p.state = 'home'; p.underground = false;
+  p.state = 'home'; p.underground = false; p.hang = false; p.reel = null;
   const value = packValue(w.pack.slots), count = packCount(w.pack.slots);
   const haul = w.pack.slots.map((s) => ({ ...s }));
   m.coins += value;
@@ -332,13 +491,13 @@ function arriveHome(w) {
 
 export function faint(w, reason, extra = {}) {
   const p = w.player, m = w.meta;
-  p.state = 'fainted'; p.dig = null;
+  p.state = 'fainted'; p.dig = null; p.reel = null;
   const value = packValue(w.pack.slots), count = packCount(w.pack.slots);
   m.stats.runs++; m.stats.faints++; m.stats.oreLost += count;
   if (p.deepest > m.stats.deepest) m.stats.deepest = p.deepest;
   w.done = {
     kind: 'faint', reason, value, count, depth: depthOf(p.y), deepest: p.deepest,
-    ropeDist: w.rope.dist, reel: w.perks.reel, ...extra,
+    blocked: w.rope.blocked, ...extra,
   };
   w.pack.slots = [];
   emit(w, 'faint', w.done);
@@ -356,9 +515,15 @@ export function serialize(meta, w) {
   let run = null;
   if (w && !w.done) {
     const p = w.player;
+    // falling rocks are saved as already landed
+    const tiles = w.tiles.slice();
+    for (const r of w.rocks) {
+      let y = r.y; while (!TILES[tiles[idx(r.x, y + 1)]].solid && y < H - 2) y++;
+      tiles[idx(r.x, y)] = r.tile;
+    }
     run = {
-      seed: w.seed, tiles: toB64(w.tiles), pack: w.pack.slots, dug: w.dug,
-      player: { x: p.x, y: p.y, hearts: p.hearts, oil: p.oil, ember: p.ember, facing: p.facing, underground: p.underground, warned: p.warned, deepest: p.deepest },
+      seed: w.seed, tiles: toB64(tiles), pack: w.pack.slots, dug: w.dug,
+      player: { x: p.x, y: p.y, hearts: p.hearts, oil: p.oil, ember: p.ember, facing: p.facing, underground: p.underground, warned: p.warned, deepest: p.deepest, hang: p.hang || p.state === 'reel' },
     };
   }
   return { v: SAVE_VERSION, meta, run };
@@ -376,14 +541,16 @@ export function deserialize(data) {
     w.pack.slots = r.pack || [];
     w.dug = r.dug | 0;
     const p = w.player, sp = r.player || {};
-    // A save taken mid-move/mid-reel resumes standing still on that tile.
     if (Number.isInteger(sp.x) && Number.isInteger(sp.y)) { p.x = p.rx = sp.x; p.y = p.ry = sp.y; }
     p.hearts = sp.hearts > 0 ? sp.hearts : p.maxHearts;
     p.oil = typeof sp.oil === 'number' ? Math.min(sp.oil, p.maxOil) : p.maxOil;
     if (typeof sp.ember === 'number') p.ember = sp.ember;
     p.facing = sp.facing || 1;
     p.underground = !!sp.underground; p.warned = sp.warned | 0; p.deepest = sp.deepest | 0;
+    p.hang = !!sp.hang;
     if (p.oil <= 0 && p.ember <= 0) p.oil = 1; // never resume straight into a faint
+    // any loose rock left hanging gets its warning again
+    for (let i = 0; i < w.tiles.length; i++) if (TILES[w.tiles[i]].loose) w.checks.push([i, false]);
   }
   return { meta, run: w };
 }

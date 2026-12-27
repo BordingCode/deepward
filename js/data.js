@@ -13,6 +13,7 @@ export const DEEP_DEPTH = 62;      // deeprock below this: needs the Tempered pi
 export const T = {
   AIR: 0, DIRT: 1, STONE: 2, EDGE: 3, HARD: 4,
   COAL: 5, COPPER: 6, IRON: 7, SILVER: 8, GOLD: 9, GRASS: 10, DEEP: 11,
+  GRAVEL: 12, BOULDER: 13, OIL: 14, LANTERN: 15,
 };
 
 export const ORES = {
@@ -31,6 +32,10 @@ TILES[T.DIRT]   = { name: 'dirt',     solid: true, hard: 0.31, mat: 'soft' };
 TILES[T.GRASS]  = { name: 'grass',    solid: true, hard: 0.28,  mat: 'soft' };
 TILES[T.STONE]  = { name: 'stone',    solid: true, hard: 0.77, mat: 'hard' };
 TILES[T.DEEP]   = { name: 'deeprock', solid: true, hard: 1.26,  mat: 'hard', pick: 1 };
+TILES[T.GRAVEL] = { name: 'gravel',   solid: true, hard: 0.3,  mat: 'soft', loose: true };
+TILES[T.BOULDER]= { name: 'boulder',  solid: true, hard: 0.95, mat: 'hard', loose: true };
+TILES[T.OIL]    = { name: 'oil pocket', solid: true, hard: 0.45, mat: 'soft', oil: 25 };
+TILES[T.LANTERN]= { name: 'lost lantern', solid: false, oil: 15 };
 TILES[T.EDGE]   = { name: 'bedrock',  solid: true, dig: false };
 TILES[T.HARD]   = { name: 'the deep', solid: true, dig: false };
 TILES[T.COAL]   = { name: 'coal',     solid: true, hard: 0.56,  mat: 'soft', ore: 'coal' };
@@ -50,7 +55,7 @@ export const VEINS = [
 ];
 
 // Tuning
-export const OIL_DRAIN = 100 / 90;    // oil per second underground (100 oil = 90 s)
+export const OIL_DRAIN = 100 / 110;   // oil per second underground (100 oil = 110 s)
 export const OIL_BASE = 100;
 export const PACK_BASE = 4;
 export const HEARTS = 3;
@@ -59,8 +64,11 @@ export const GRAVITY = 34;            // tiles/s²
 export const MAX_FALL = 16;           // tiles/s
 export const WALK_TIME = 0.13;
 export const CLIMB_DOWN_TIME = 0.17;
-export const CLIMB_UP_TIME = 0.42;    // climbing by hand is slow — the rope is the way home
+export const HOP_TIME = 0.22;         // stepping up onto a 1-tile ledge
 export const REEL_BASE = 2;           // tiles per second the winch pulls you up
+export const CREAK_TIME = 1.0;        // loose rock warns this long before it drops
+export const CHAIN_CREAK = 0.12;      // rock resting on a falling rock follows almost at once
+export const ROCK_HURT = [1, 2];      // hearts: a short drop / a drop of 3+ tiles
 
 // ---------- skill tree ----------
 // Bought with coins between runs. req = another node that must have at least one level.
@@ -71,7 +79,7 @@ export const BRANCHES = [
   { id: 'rope', name: 'Rope', icon: '⥉' },
 ];
 export const TREE = [
-  { id: 'tank',     branch: 'lamp', name: 'Bigger oil tank',    costs: [40, 95, 225, 480], desc: (l) => `+18 seconds of light (${90 + 18 * l}s now)` },
+  { id: 'tank',     branch: 'lamp', name: 'Bigger oil tank',    costs: [40, 95, 225, 480], desc: (l) => `+22 seconds of light (${110 + 22 * l}s now)` },
   { id: 'bright',   branch: 'lamp', name: 'Polished reflector', costs: [70, 210], req: 'tank', desc: () => 'Your lamp lights a wider circle' },
   { id: 'ember',    branch: 'lamp', name: 'Ember reserve',      costs: [145, 350], req: 'bright', desc: (l) => `When the oil runs out, the wick glows ${6 * Math.max(1, l)} more seconds` },
   { id: 'sharp',    branch: 'pick', name: 'Sharper pick',       costs: [30, 80, 190, 415], desc: () => 'Dig 15% faster per level' },
@@ -82,5 +90,5 @@ export const TREE = [
   { id: 'double',   branch: 'pack', name: 'Lucky strikes',      costs: [160, 385], req: 'stack', desc: () => '15% chance per level to get double ore' },
   { id: 'winch',    branch: 'rope', name: 'Faster winch',       costs: [40, 110, 255], desc: () => 'Reel up faster, so the trip home burns less oil' },
   { id: 'boots',    branch: 'rope', name: 'Sturdy boots',       costs: [65, 175], desc: () => 'Falls must be 1 m longer to hurt' },
-  { id: 'claws',    branch: 'rope', name: 'Climbing claws',     costs: [80], req: 'boots', desc: () => 'Climb walls by hand twice as fast' },
+  { id: 'helmet',   branch: 'rope', name: 'Steel helmet',       costs: [110], req: 'boots', desc: () => 'Falling rocks hurt 1 heart less' },
 ];
