@@ -8,7 +8,7 @@ Read `~/cc/gamedev-kb/INDEX.md` before changing game code.
 - Debug: `window.__dw` (`state()`, `run`, `meta`, `tp(x,y)`, `give(ore,n)`, `oil(v)`, `coins(n)`, `reel()`, `hold('down')`).
 - **Deploy:** run `tools/bump.sh` (bumps every `?v=` + SW cache together), then commit + push. Live at https://bordingcode.github.io/deepward/
 - Save key `deepward_save_v2` = `{v, meta, run}` (meta = coins/tree/stats; run = current dive or null). v1 (ladder version) is discarded.
-- Font: Tiny5 (Pixelify Sans' "5" looked like "S").
+- Title font: Tiny5 (Pixelify Sans' "5" looked like "S"). All other text: system font.
 
 ## Design (changed after Mathias's first playtest, 2026-12-27)
 - **New random mine every dive** (roguelite). Coins + skill tree persist (`meta`).
