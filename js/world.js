@@ -8,10 +8,10 @@ import {
   FALL_HURT, GRAVITY, MAX_FALL, WALK_TIME, CLIMB_DOWN_TIME, HOP_TIME, RECALL_BASE, RECALL_PER_M,
   CREAK_TIME, CHAIN_CREAK, LAVA_WARN, LAVA_TICK, LAVA_HURT_EVERY, TREMOR_GAP, TREMOR_WARN, HEART_DEPTH,
   HEAT_MAX, BOONS, PAGES, LAMP_NEED, DARK_DRAIN, DARK_LIGHT, hardAt, layerIndex, heatMods,
-} from './data.js?v=14';
-import { generate } from './gen.js?v=14';
-import { RNG } from './rng.js?v=14';
-import { perks, boonPool, checkMilestones, nextPage } from './meta.js?v=14';
+} from './data.js?v=15';
+import { generate } from './gen.js?v=15';
+import { RNG } from './rng.js?v=15';
+import { perks, boonPool, checkMilestones, nextPage } from './meta.js?v=15';
 
 export const SAVE_VERSION = 5;
 const DIRS = { left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1] };
@@ -38,7 +38,8 @@ export function createRun(meta, opts = {}) {
     player: {
       x: SHAFT_X, y: sy, rx: SHAFT_X, ry: sy,
       state: 'idle', t: 0, dur: 0, fx: 0, fy: 0, vy: 0, fallFrom: 0, facing: 1, dig: null,
-      hearts: pk.hearts, maxHearts: pk.hearts, oil: pk.maxOil, maxOil: pk.maxOil, ember: pk.ember,
+      hearts: Math.max(1, pk.hearts + heatMods(heat).hearts), maxHearts: Math.max(1, pk.hearts + heatMods(heat).hearts),
+      oil: pk.maxOil + heatMods(heat).oil, maxOil: pk.maxOil + heatMods(heat).oil, ember: pk.ember,
       underground: start > 0, warned: 0, deepest: start, recall: 0, recallDur: 0, lavaT: 0,
     },
     pack: { max: pk.packMax, slots: [] },
@@ -75,7 +76,7 @@ export function refresh(w) {
     soft: b('brittle') ? 0.6 : 1,
     drain: Math.max(0.35, pk.drainMul * w.hm.drain * (b('slowburn') ? 0.8 : 1) * (1 - 0.06 * tagCount(w, 'Light') * b('lamplighter'))),
     recallMul: pk.recallMul * (b('breath') ? 1.5 : 1) * (b('recall') ? 0.6 : 1),
-    fallBonus: pk.fallBonus + 2 * b('feather') - (b('brittle') ? 1 : 0),
+    fallBonus: pk.fallBonus + 2 * b('feather') - (b('brittle') ? 1 : 0) + (b('catnap') ? 99 : 0),
     lamp: pk.lampBonus + 2 * b('beam'),
     oilMul: pk.oilMul * (b('oilsense') ? 2 : 1),
     blastEvery: (b('blast') || b('fuse')) ? Math.max(3, 8 - 2 * b('fuse')) : 0,
@@ -128,11 +129,14 @@ export function pickBoon(w, id) {
     case 'bargain': p.oil = Math.max(1, p.oil - 25); break;
     case 'oath': p.hearts = 1; p.maxHearts = 1; break;
     case 'hardhat': w.hardhat += 2; break;
+    case 'rush': w.rush = (w.rush | 0) + 12; break;
   }
+  if (bn(w, 'quake')) w.quakeNext = true;
   if (w.perks.kit && !bn(w, 'oath')) p.hearts = Math.min(p.maxHearts, p.hearts + 1);
   refresh(w);
   w.offer = null;
   emit(w, 'boon', { id });
+  if (w.quakeNext) { w.quakeNext = false; blast(w, p.x, p.y, 2, 'quake'); }
   if (w.offerQueue.length) makeOffer(w, w.offerQueue.shift());
   return true;
 }
@@ -163,6 +167,7 @@ export function tileHp(w, x, y) {
   if (!def.hp) return Infinity;
   if (def.heart) return w.heartMax;
   let hp = def.hp * hardAt(y - GROUND) * w.hm.hard * w.s.soft;
+  if (def.hp === 2 && !def.ore && bn(w, 'mole')) hp /= 2;
   if (def.ore) hp *= w.s.oreSoft;
   return hp;
 }
@@ -690,9 +695,11 @@ function breakTile(w, x, y, src) {
   if (ore) {
     const base = w.s.oreBase + w.s.greed;
     n = base + (w.rng.chance(w.s.double) ? base : 0);
+    if (w.rush > 0) { w.rush--; n *= 3; }
+    if (bn(w, 'firefly')) oil += addOil(w, 1);
     kept = addOre(w, ore, n);
   }
-  if (def.oil) oil = addOil(w, def.oil * w.s.oilMul);
+  if (def.oil) oil += addOil(w, def.oil * w.s.oilMul);
   if (def.oilGive) oil += addOil(w, def.oilGive);
   emit(w, 'dug', { x, y, tile: t, ore, n: kept, lost: n - kept, oil, src });
   if (ore && kept < n) nag(w, 'pack_full', {}, 2);

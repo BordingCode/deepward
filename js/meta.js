@@ -2,7 +2,7 @@
 // milestones, journal, Heat. Pure (no DOM).
 import {
   PAGES, ORE_KEYS, TREE, BOONS, MILESTONES, OIL_BASE, PACK_BASE, HEARTS, GAS_FUSE, SMELT_RATE, LAYERS, HEAT_MAX,
-} from './data.js?v=14';
+} from './data.js?v=15';
 
 export function createMeta() {
   return {
@@ -84,7 +84,7 @@ export function startOptions(meta) {
 }
 // boons the player can be offered
 export function boonPool(meta) {
-  return BOONS.filter((b) => !b.pool || lvl(meta, b.pool) > 0);
+  return BOONS.filter((b) => !b.pool || (b.pool.startsWith('heat') ? meta.badges[+b.pool.slice(4)] : lvl(meta, b.pool) > 0));
 }
 
 // After a dive: tick off milestones. Returns the newly earned ones.

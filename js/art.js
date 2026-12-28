@@ -1,6 +1,6 @@
 // Deepward pixel art, all generated in code at boot. 16×16 tiles, crisp scaling.
-import { T, TS, ORES, W, GROUND, SHAFT_X, TILES } from './data.js?v=14';
-import { RNG } from './rng.js?v=14';
+import { T, TS, ORES, W, GROUND, SHAFT_X, TILES } from './data.js?v=15';
+import { RNG } from './rng.js?v=15';
 
 const VARIANTS = 4;
 const mk = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
@@ -463,5 +463,17 @@ export function buildSurface(built = {}) {
     px(g, lx * TS + 4, groundY - 30, '#2a2026', 8, 5); px(g, lx * TS + 5, groundY - 29, lit ? '#fff4c0' : '#a8884a', 6, 3);
   }
   for (let x = 0; x < c.width; x += 6) if (x < TS || x > 39 * TS) px(g, x, groundY - 8, '#5a3a1e', 2, 8);
+  // Heat flags: one pennant per Heat beaten, on a string between the lamp posts
+  const flagCols = ['#e04848', '#ffd23a', '#6ac04a', '#3ab8e0', '#b08ae8'];
+  if (built.flags) {
+    const x0 = 18 * TS + 8, x1 = 29 * TS + 8, y0 = groundY - 30;
+    for (let x = x0; x <= x1; x++) { const t = (x - x0) / (x1 - x0); px(g, x, Math.round(y0 + Math.sin(t * Math.PI) * 10), '#3a2a20'); }
+    for (let i = 0; i < built.flags; i++) {
+      const t = (i + 1) / (built.flags + 1), fx = Math.round(x0 + t * (x1 - x0)), fy = Math.round(y0 + Math.sin(t * Math.PI) * 10);
+      for (let k = 0; k < 7; k++) px(g, fx - 3 + Math.floor(k / 2), fy + 1 + k, flagCols[i], 7 - k, 1);
+    }
+  }
+  // after the First Lamp: a small sun-lamp on top of the headframe
+  if (built.sun) { px(g, hx - 3, wy - 14, '#3a3644', 7, 2); px(g, hx - 2, wy - 12, '#ffe070', 5, 5); px(g, hx - 1, wy - 11, '#fffbe0', 3, 3); }
   return c;
 }

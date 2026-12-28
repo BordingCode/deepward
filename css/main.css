@@ -253,3 +253,6 @@ button.boon.curse { background: #220a12; }
 .page p { margin: 4px 0; font-size: 16px; line-height: 1.35; font-style: italic; }
 .page span { display: block; text-align: right; font-size: 13px; }
 h3 small { font-size: 12px; color: var(--dim); font-weight: 600; }
+.heat { flex-direction: column; }
+.heat button { display: flex; flex-direction: column; align-items: flex-start; text-align: left; width: 100%; }
+.heat button small { font-size: 12px; font-weight: 600; opacity: .85; }

@@ -278,6 +278,12 @@ export const BOONS = [
   { id: 'oath', name: 'Blood oath', tag: 'Curse', pool: 'altar', curse: true, desc: "Hit 80% harder. You drop to 1 heart and can't heal." },
   { id: 'bargain', name: 'Dark bargain', tag: 'Curse', pool: 'altar', curse: true, desc: 'Carry 20 more ore. Lose 25 s of light now.' },
   { id: 'brittle', name: 'Brittle mine', tag: 'Curse', pool: 'altar', curse: true, desc: 'Every block is 40% softer. Falls hurt from 2 m.' },
+  // Heat rewards: one per Heat beaten (pool: 'heat1'..'heat5')
+  { id: 'firefly', name: 'Firefly', tag: 'Light', pool: 'heat1', desc: '+1 s of light for every ore block' },
+  { id: 'mole', name: 'Mole', tag: 'Speed', pool: 'heat2', desc: 'Plain rock takes half the hits' },
+  { id: 'quake', name: 'Earthshaker', tag: 'Blast', pool: 'heat3', desc: 'Every boon you pick sets off a big blast' },
+  { id: 'rush', name: 'Gold rush', tag: 'Ore', pool: 'heat4', desc: 'The next 12 ore blocks give triple' },
+  { id: 'catnap', name: "Biscuit's luck", tag: 'Rock', pool: 'heat5', desc: 'Falls never hurt you' },
 ];
 
 // ---------- milestones + the journal ----------
@@ -328,13 +334,25 @@ export const JOURNAL = [
 ];
 
 // ---------- Heat (after the ending) ----------
+// Each Heat level keeps the ones below and adds ONE clear rule. Rock is tougher and ore richer
+// at every level. Beating a Heat (lighting the First Lamp at it) unlocks a Heat boon + a village flag.
 export const HEAT_MAX = 5;
+export const HEAT_RULES = [
+  { name: 'Hard rock',     desc: 'Rock is tougher' },
+  { name: 'Short wick',    desc: '15 s less light' },
+  { name: 'Restless rock', desc: 'Loose rock falls twice as fast' },
+  { name: 'No lanterns',   desc: 'No lost lanterns' },
+  { name: 'Thin skin',     desc: 'One heart less' },
+];
 export const heatMods = (h) => ({
-  hard: 1 + 0.3 * h,        // tougher rock
-  drain: 1 + 0.08 * h,      // lamp burns faster
-  creak: 1 - 0.1 * h,       // loose rock falls sooner
-  hazards: 1 + 0.3 * h,     // more gravel, gas, lava
-  ore: 1 + 0.15 * h,        // ...but more ore
+  hard: 1 + 0.3 * h,        // tougher rock (every level)
+  hazards: 1 + 0.2 * h,     // a few more hazards (every level)
+  ore: 1 + 0.15 * h,        // ...but more ore (every level)
+  drain: 1,
+  oil: h >= 2 ? -15 : 0,
+  creak: h >= 3 ? 0.5 : 1,
+  lanterns: h < 4,
+  hearts: h >= 5 ? -1 : 0,
 });
 
 // ---------- story: villagers + Orla's lost pages ----------

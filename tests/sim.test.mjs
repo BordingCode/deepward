@@ -404,3 +404,17 @@ test('the First Lamp eats sunstone from your pack and lights at 30', () => {
   assert.equal(w.done && w.done.kind, 'lamp');
   assert.ok(m.lampLit);
 });
+
+test('each Heat adds one rule; beating a Heat adds its boon to the pool', async () => {
+  const { boonPool } = await import('../js/meta.js');
+  const m = createMeta();
+  const base = createRun(m, { seed: 9 });
+  m.heatMax = 5; m.heat = 5;
+  const hot = createRun(m, { seed: 9 });
+  assert.equal(hot.player.maxOil, base.player.maxOil - 15);
+  assert.equal(hot.player.maxHearts, base.player.maxHearts - 1);
+  assert.ok([...hot.tiles].filter((t) => t === T.LANTERN).length <= 1); // only the old lamp by the Heart
+  assert.ok(!boonPool(m).some((b) => b.id === 'firefly'));
+  m.badges[1] = true;
+  assert.ok(boonPool(m).some((b) => b.id === 'firefly'));
+});

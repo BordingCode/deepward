@@ -1,19 +1,19 @@
 // Deepward — boot, input, loop, HUD and panels.
 import {
   TS, ORES, ORE_KEYS, TILES, BRANCHES, TREE, BOONS, TAGS, MILESTONES, JOURNAL, LAYERS, TIER_NAMES,
-  SMELT_RATE, HEAT_MAX, GROUND, PEOPLE, PAGES, layerIndex,
-} from './data.js?v=14';
+  SMELT_RATE, HEAT_MAX, HEAT_RULES, GROUND, PEOPLE, PAGES, layerIndex,
+} from './data.js?v=15';
 import {
   createMeta, nodeState, buyNode, lvl, perks, startOptions, smelt, mergeMeta, affordableCount, boonPool, setHeat, canAfford,
-} from './meta.js?v=14';
+} from './meta.js?v=15';
 import {
   createRun, step, toggleRecall, packCount, depthOf, packFull, addOre, pickBoon, rerollOffer, makeOffer,
   serializeRun, deserializeRun, boonDef, SAVE_VERSION,
-} from './world.js?v=14';
-import { buildArt, buildSurface } from './art.js?v=14';
-import { nodeIcon, personIcon } from './icons.js?v=14';
-import { createRenderer } from './render.js?v=14';
-import { sfx, unlockAudio, isMuted, setMuted } from './audio.js?v=14';
+} from './world.js?v=15';
+import { buildArt, buildSurface } from './art.js?v=15';
+import { nodeIcon, personIcon } from './icons.js?v=15';
+import { createRenderer } from './render.js?v=15';
+import { sfx, unlockAudio, isMuted, setMuted } from './audio.js?v=15';
 
 const SAVE_KEY = 'deepward_save_v5';
 const STEP = 1 / 60;
@@ -55,6 +55,7 @@ function refreshSurface() {
   R.surface = buildSurface({
     smithy: any('pick'), lamps: any('lamp'), store: any('pack'), workshop: any('gear'), shrine: any('boons'),
     smelter: L('smelter') > 0, rig: L('rig') > 0, waystone: L('way1') > 0, lit: meta.heartBroken,
+    flags: Object.keys(meta.badges).filter((k) => meta.badges[k]).length, sun: meta.lampLit,
   });
 }
 
@@ -498,8 +499,9 @@ function renderTown() {
   }
   let heat = '';
   if (meta.heatMax > 0) {
-    heat = `<h3>Heat</h3><p class="tip">Tougher mines, more ore.</p><div class="heat">${Array.from({ length: Math.min(HEAT_MAX, meta.heatMax) + 1 }, (_, h) =>
-      `<button data-heat="${h}" class="${meta.heat === h ? 'on' : ''}">${h === 0 ? 'Normal' : 'Heat ' + h}${meta.badges[h] ? ' 🏅' : ''}</button>`).join('')}</div>`;
+    const goal = meta.heartBroken ? 'Light the First Lamp' : 'Break the Heart';
+    heat = `<h3>Heat</h3><p class="tip">${goal}. Each Heat adds a rule. Beat it: a new boon + a flag.</p><div class="heat">${Array.from({ length: Math.min(HEAT_MAX, meta.heatMax) + 1 }, (_, h) =>
+      `<button data-heat="${h}" class="${meta.heat === h ? 'on' : ''}"><b>${h === 0 ? 'Normal' : 'Heat ' + h}${meta.badges[h] ? ' 🏅' : ''}</b>${h ? `<small>+ ${esc(HEAT_RULES[h - 1].name)}: ${esc(HEAT_RULES[h - 1].desc)}</small>` : ''}</button>`).join('')}</div>`;
   }
   const st = meta.stats;
   return `<h3>Milestones</h3><ul class="miles">${miles}</ul>
@@ -545,7 +547,7 @@ function startEnding(e) {
     <p class="e1">“${esc(page)}”</p>
     <h1 class="e2">${lamp ? (first ? 'THE FIRST LAMP' : 'LIT, AGAIN') : first ? 'THE END?' : 'THE HEART, AGAIN'}</h1>
     ${lamp && first ? `<p class="e3">Orla's lamp came home.</p>` : ''}
-    <p class="e3">${e.heat ? `Heat ${e.heat} beaten! 🏅<br>` : ''}${st.runs} dives · ${st.faints} faints · ${Math.max(1, Math.round(st.playTime / 60))} minute${Math.round(st.playTime / 60) > 1 ? 's' : ''}</p>
+    <p class="e3">${e.heat ? `Heat ${e.heat} beaten! 🏅 New boon: <b>${esc((BOONS.find((b) => b.pool === 'heat' + e.heat) || {}).name || '')}</b><br>` : ''}${st.runs} dives · ${st.faints} faints · ${Math.max(1, Math.round(st.playTime / 60))} minute${Math.round(st.playTime / 60) > 1 ? 's' : ''}</p>
     <p class="e4">${!lamp && !meta.lampLit ? 'The Heart was a lid. Dig deeper.' : `${meta.heatMax > (e.heat || 0) ? `<b>Heat ${Math.min(HEAT_MAX, (e.heat || 0) + 1)}</b> unlocked.` : 'Every Heat beaten!'} Thanks for playing.`}</p>
     <button id="ending-next" class="big">Back to the village</button>`;
   $('#ending-next').onclick = () => { sfx.click(); showSummary(e); };

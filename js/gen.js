@@ -1,7 +1,7 @@
 // Mine generation. Same seed + options => same mine. Pure (no DOM).
 // opts: { heat, seams, lanterns, crates, start, page, camp, deep }  deep = the Heart is broken: the mine goes on below it. — start = depth (m) the dive begins at.
-import { T, TILES, W, H, GROUND, MINE_DEPTH, BASE_DEPTH, SHAFT_X, LAYERS, GATES, VEINS, HEART_DEPTH, LAMP_DEPTH, layerIndex, heatMods } from './data.js?v=14';
-import { RNG, noise2 } from './rng.js?v=14';
+import { T, TILES, W, H, GROUND, MINE_DEPTH, BASE_DEPTH, SHAFT_X, LAYERS, GATES, VEINS, HEART_DEPTH, LAMP_DEPTH, layerIndex, heatMods } from './data.js?v=15';
+import { RNG, noise2 } from './rng.js?v=15';
 
 const ORE_TILE = { coal: T.COAL, copper: T.COPPER, iron: T.IRON, silver: T.SILVER, crystal: T.CRYSTAL, ember: T.EMBER, heart: T.HEARTSTONE };
 
@@ -100,7 +100,7 @@ export function generate(seed, opts = {}) {
   }
 
   // lost lanterns on cave floors
-  const nLant = (deep ? 18 : 14) + 3 * (opts.lanterns | 0);
+  const nLant = hm.lanterns ? (deep ? 18 : 14) + 3 * (opts.lanterns | 0) : 0;
   for (let tries = 0, n = 0; tries < 3000 && n < nLant; tries++) {
     const x = rng.int(2, W - 3), y = GROUND + rng.int(14, bottom - 3);
     if (at(x, y) === T.AIR && solid(x, y + 1) && !TILES[at(x, y + 1)].loose) { set(x, y, T.LANTERN); n++; }
