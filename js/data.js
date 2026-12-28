@@ -151,7 +151,7 @@ export const BRANCHES = [
 ];
 
 // costs: one recipe per level, written "ore n ore n" (scaled by COST_MUL)
-export const COST_MUL = 1.6;
+export const COST_MUL = 1.45;
 const C = (...levels) => levels.map((s) => {
   const o = {}; const p = s.split(' ');
   for (let i = 0; i < p.length; i += 2) o[p[i]] = Math.ceil(+p[i + 1] * COST_MUL);
