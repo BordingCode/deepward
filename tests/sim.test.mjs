@@ -568,6 +568,7 @@ test('valley: the bell needs its people and ends the chapter', () => {
   s.seen.fill(true); s.wood = 999; s.stone = 999;
   assert.equal(canBuild(s, VHILL.x, VHILL.y, 'bell').ok, false);
   s.people = 60;
+  for (let i = 0, n = 0; n < 5; i++) if (s.ter[i] === 'grass' && !s.b[i]) { s.b[i] = 'store'; n++; }
   assert.ok(vBuild(s, VHILL.x, VHILL.y, 'bell'));
   assert.equal(s.done, true);
 });
@@ -589,4 +590,12 @@ test('valley: never stuck without wood — idle people gather sticks, forests ca
   const f = findTile(s, (x, y) => s.ter[vIdx(x, y)] === 'forest' && s.seen[vIdx(x, y)]);
   assert.equal(chop(s, f.x, f.y), 3);
   assert.equal(s.wood, 3);
+});
+
+test('valley: the bell says to build storehouses when it costs more than the stores hold', () => {
+  const s = createValley();
+  s.seen.fill(true); s.people = 60;
+  const c = canBuild(s, VHILL.x, VHILL.y, 'bell');
+  assert.equal(c.ok, false);
+  assert.match(c.why, /Storehouses/);
 });

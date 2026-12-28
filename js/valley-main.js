@@ -1,11 +1,11 @@
 // Deepward Chapter 3 — the Valley screen: HUD, tap-a-tile sheet, ruins + trades, helpers, ending.
-import { VW, VH, SEASONS, SEASON_LEN, BUILD, bdef, TER, HELPERS, RELICS, VALLEY_LINES, VALLEY_INTRO, BELL_END } from './valley-data.js?v=26';
+import { VW, VH, SEASONS, SEASON_LEN, BUILD, bdef, TER, HELPERS, RELICS, VALLEY_LINES, VALLEY_INTRO, BELL_END } from './valley-data.js?v=27';
 import {
   createValley, loadValley, serializeValley, stepValley, rates, room, storeCap, canBuild, build, demolish, placeHelper, salvage, choose,
   staffing, rateAt, helperAt, chop, idx, inside, seasonOf, HOME, HILL, heatUse, count,
-} from './valley.js?v=26';
-import { createValleyView } from './valley-render.js?v=26';
-import { personIcon } from './icons.js?v=26';
+} from './valley.js?v=27';
+import { createValleyView } from './valley-render.js?v=27';
+import { personIcon } from './icons.js?v=27';
 
 const KEY = 'deepward_valley_v1';
 const $ = (q) => document.querySelector(q);
@@ -124,7 +124,8 @@ function hud() {
   for (const g of ['food', 'wood', 'stone']) {
     const el = $('#val-' + g);
     const v = Math.floor(s[g]), rr = r[g];
-    el.innerHTML = `${dot(g)}<b>${v}</b><small class="${rr < -0.005 ? 'neg' : ''}">${rate(rr)}</small>`;
+    const full = s[g] >= cap - 0.5;
+    el.innerHTML = `${dot(g)}<b>${v}<span class="cap">/${cap}</span></b><small class="${rr < -0.005 ? 'neg' : ''}">${full ? 'full' : rate(rr)}</small>`;
     el.classList.toggle('full', s[g] >= cap - 0.5);
     el.classList.toggle('empty', s[g] < 1 && rr < 0);
   }
@@ -139,9 +140,11 @@ function hud() {
   }
   if (sn.id === 'winter' && s.wood <= 0 && count(s, 'house')) warn = 'Out of wood! People are leaving.';
   if (s.food <= 0 && r.food < 0) warn = 'Out of food! People are leaving.';
+  if (!warn && ['food', 'wood', 'stone'].some((g) => s[g] >= cap - 0.5)) warn = `Stores full (${cap}) · build a Storehouse: +100`;
   const w = $('#val-warn');
   if (w.textContent !== warn) w.textContent = warn;
   w.classList.toggle('show', !!warn);
+  w.classList.toggle('info', warn.startsWith('Stores full'));
   // the sheet for the selected tile
   if (V.sel) {
     const key = `${V.sel.x},${V.sel.y}|${Math.floor(s.food)}|${Math.floor(s.wood)}|${Math.floor(s.stone)}|${s.people}|${s.b[idx(V.sel.x, V.sel.y)]}|${JSON.stringify(s.helper)}|${s.season}|${r.idle}`;

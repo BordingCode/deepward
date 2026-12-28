@@ -1,12 +1,12 @@
 // Deepward Chapter 2 — the Black Sea screen: HUD, dock/island panels, story cards, town view, sunrise.
-import { PROD, DOCK, ISLANDS, isle, DOCK_UP, SUN_NEED, LINE_FRAC, BOTTLES, SEA_INTRO, TOWN_LINES, GIFT_TEXT, ORLA_END, MAX_LV } from './sea-data.js?v=26';
+import { PROD, DOCK, ISLANDS, isle, DOCK_UP, SUN_NEED, LINE_FRAC, BOTTLES, SEA_INTRO, TOWN_LINES, GIFT_TEXT, ORLA_END, MAX_LV } from './sea-data.js?v=27';
 import {
   createSea, loadSea, serializeSea, stepSea, applyOffline, val, holdMax, dockCost, prod, cap, totalProd, litCount, linesOpen, sunSeen,
   islandAction, lightIsland, buyLine, buyDock, carryLight, nextLine,
-} from './sea.js?v=26';
-import { createSeaView } from './sea-render.js?v=26';
-import { personIcon } from './icons.js?v=26';
-import { PEOPLE } from './data.js?v=26';
+} from './sea.js?v=27';
+import { createSeaView } from './sea-render.js?v=27';
+import { personIcon } from './icons.js?v=27';
+import { PEOPLE } from './data.js?v=27';
 
 const SEA_KEY = 'deepward_sea_v1';
 const $ = (q) => document.querySelector(q);

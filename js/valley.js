@@ -1,9 +1,9 @@
 // Deepward Chapter 3 — The Valley. Pure sim (no DOM): map, seasons, buildings, people, events.
-import { RNG, noise2 } from './rng.js?v=26';
+import { RNG, noise2 } from './rng.js?v=27';
 import {
   VW, VH, SEASON_LEN, SEASONS, EAT, HEAT, GROW_EVERY, LEAVE_EVERY, STORE_BASE, START, PRICE_GROWTH, BUILD, bdef,
   LAMP_R, MILL_BOOST, IDLE_WOOD, CHOP, RIVER_BOOST, HELPERS, RELICS, EVENT_CHANCE, EVENTS, TRADES,
-} from './valley-data.js?v=26';
+} from './valley-data.js?v=27';
 
 export const VALLEY_VERSION = 1;
 export const HOME = { x: 5, y: VH - 2 };   // the village (2×2) at the bottom
@@ -180,6 +180,8 @@ export function canBuild(s, x, y, id) {
   if (!inside(x, y) || !s.seen[i] || s.b[i] || !d.on.includes(s.ter[i])) return { ok: false };
   if (d.near && near(s, x, y, d.near) === 0) return { ok: false, why: `Needs ${d.near === 'water' ? 'the river' : d.near} next to it` };
   const cost = price(s, id);
+  const big = Object.values(cost).some((v) => v > storeCap(s));
+  if (big) return { ok: false, cost, why: `Stores hold only ${storeCap(s)}. Build Storehouses.`, show: true };
   if (d.needPeople && s.people < d.needPeople) return { ok: false, cost, why: `Needs ${d.needPeople} people`, show: true };
   return { ok: canPay(s, cost), cost, show: true, why: canPay(s, cost) ? '' : 'Not enough' };
 }

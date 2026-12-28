@@ -2,7 +2,7 @@
 import {
   SEA_W, SEA_H, DOCK, ISLE_R, START_LIGHT, PROD, CAP_S, UP_GROWTH, ISLANDS, isle, MAX_LV, PRISM_MUL, SUN_NEED, PROD_MUL,
   LINE_FRAC, lineCost, DOCK_UP, dockUp, EEL_WARN, EEL_HIT, BITE_LOSS, EEL_EVERY, FOG_DRAIN, DEEP_Y, BOTTLES, FISH_MAX, FISH_EVERY, FISH_SECS, FISH_MIN,
-} from './sea-data.js?v=26';
+} from './sea-data.js?v=27';
 
 export const SEA_VERSION = 1;
 const OFFLINE_MAX = 8 * 3600;

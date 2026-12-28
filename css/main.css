@@ -350,3 +350,6 @@ img.hface { width: 26px; height: 26px; image-rendering: pixelated; background: #
 #ending.over { background: #0006; }
 button.srow.vb { padding: 7px 10px; margin-top: 5px; }
 .vbc { flex-direction: row; align-items: center; gap: 4px; flex-wrap: wrap; justify-content: flex-end; max-width: 45%; }
+.chip.good b .cap { font-size: 11px; color: var(--dim); font-weight: 700; }
+.chip.good.full small { color: var(--amber); }
+#val-warn.info { background: #2a200ccc; border-color: var(--amber); }

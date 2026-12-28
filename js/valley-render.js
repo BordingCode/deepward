@@ -1,7 +1,7 @@
 // Deepward Chapter 3 — draws the valley (top-down pixel tiles, seasons, frost) onto the shared canvas.
-import { VW, VH, SEASON_LEN } from './valley-data.js?v=26';
-import { HOME, HILL, idx, staffing, helperAt, seasonOf } from './valley.js?v=26';
-import { personIcon } from './icons.js?v=26';
+import { VW, VH, SEASON_LEN } from './valley-data.js?v=27';
+import { HOME, HILL, idx, staffing, helperAt, seasonOf } from './valley.js?v=27';
+import { personIcon } from './icons.js?v=27';
 
 const TS = 16;
 const px = (g, x, y, c, w = 1, h = 1) => { g.fillStyle = c; g.fillRect(x, y, w, h); };
