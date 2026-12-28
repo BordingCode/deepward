@@ -14,7 +14,7 @@ Read `~/cc/gamedev-kb/INDEX.md` before changing game code.
 - `js/icons.js` — 12×12 pixel icons per upgrade node (`MAP` id → icon + accent).
 - `js/main.js` — input, HUD, boon cards, summary, village tabs (Upgrades = visual icon tree per branch via `treeLayout`, tap a tile → card + Buy in the sticky dive bar / Milestones & journal + smelter + Heat), ending.
 - `tools/pacing.mjs` — **pacing robot**: plays the whole game (dives + buying). `node tools/pacing.mjs [players] [maxDives] [careful|careless]`.
-- Tests: `node --test tests/` (56 tests).
+- Tests: `node --test tests/` (59 tests).
 - Debug: `window.__dw` — `state()`, `run`, `meta`, `tp(x,y)`, `give(ore,n)`, `oil(v)`, `store({coal:5})`, `recall()`, `hold('down')`, `unlock(true|false)` (max/clear whole web), `offer()`, `heart()` (teleport next to the Heart), `village()`.
 - **Deploy:** `tools/bump.sh` (bumps every `?v=` + SW cache), commit, push. Live: https://bordingcode.github.io/deepward/
 - Save key `deepward_save_v5` = `{v:5, meta, run}`. v1–v4 saves are deleted (title says old saves start fresh).
@@ -70,3 +70,10 @@ Unlocked by `sea.sunLit` (sunrise ending → "Into the valley ☀"; title button
 - **Storage is shown** (Mathias: "you cannot get more than 120"): chips read "119/120", "full" + amber line "Stores full (120) · build a Storehouse: +100"; anything costing more than the stores hold says "Stores hold only N. Build Storehouses."
 - **Never stuck without wood** (Mathias got stuck): idle people gather sticks (0.015 wood/s each, less than a house burns in winter), and tapping a forest = "Chop wood +3" (rock = "Pick stone +2").
 - Robot `node tools/valley-pacing.mjs 1` → bell ~55 min. Debug `window.__val` (`s`, `give`, `tap`, `revealAll`, `ring`, `season`). Local server skips the SW (localhost) so edits show without cache clearing.
+
+### Valley v2 (2026-12-28, Mathias: "make the valley less boring too")
+- **Wishes**: from year 1 summer, each season one villager wishes for one concrete thing (`s.wish` {kind build/good/people/ruin}; chip `#val-wish` with face + progress). Granted in time → `offer.kind 'gift'` pick 1 of 2 (`GIFTS`: goods, or +10% food/wood/stone for good → `s.boost`). Missed = nothing (just lost). Good-wishes are never already met.
+- **Wolves** (winter, runtime `s.wolves`): come from the frost edge toward the nearest building; **tap one** (`scareWolf`, r 1.2 tiles, checked before tile select) to chase it off; any lamp within 2.2 tiles scares it. Reaching a building: house/village −1 person, field/store −12% food, and the building stops 30 s (`s.spook`, red "!"). Rate rises with the year; the "wolves" event = big pack; law Night watch halves.
+- **Spring council** (year 2+): `offer.kind 'law'` pick 1 of 2 `LAWS`, each with a price (Long days, Feast days, Stone first, Shared hearths, Night watch, Big families, Lamplighters, Smiths' guild). Listed on the village tile.
+- **Sun Bell in 3 parts** (`s.bell` 0–3, `BELL_PARTS`): Foundation 300 stone (the hill "building") → Tower 700 wood + 400 stone → The bell 120 **bronze** + 70 people. **Forge** (after the foundation, 2 workers) turns wood+stone → bronze (4th good chip `#val-bronze`).
+- "Build a new valley" on the ending + village tile once done. Robot `node tools/valley-pacing.mjs 1 0.6` (2nd arg = wolf alertness) → bell ~44 min. Debug `__val.wolf()`, `__val.wish()`, `__val.V`.

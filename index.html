@@ -15,7 +15,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Tiny5&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/main.css?v=28">
+  <link rel="stylesheet" href="css/main.css?v=30">
 </head>
 <body>
   <div id="app">
@@ -113,9 +113,10 @@
         <button id="val-menu" class="icon" aria-label="Menu">☰</button>
       </div>
       <div class="bar small goods">
-        <div class="chip good" id="val-food"></div><div class="chip good" id="val-wood"></div><div class="chip good" id="val-stone"></div>
+        <div class="chip good" id="val-food"></div><div class="chip good" id="val-wood"></div><div class="chip good" id="val-stone"></div><div class="chip good" id="val-bronze"></div>
       </div>
       <div class="bar small goods"><div class="chip" id="val-people"></div></div>
+      <div class="bar small goods"><div class="chip wish" id="val-wish"></div></div>
       <div id="val-warn"></div>
       <div id="val-sheet"></div>
     </div>
@@ -137,7 +138,7 @@
       }
     }, 4000);
   </script>
-  <script type="module" src="js/main.js?v=28"></script>
+  <script type="module" src="js/main.js?v=30"></script>
   <script>
     if ('serviceWorker' in navigator && location.hostname !== 'localhost') {
       window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });

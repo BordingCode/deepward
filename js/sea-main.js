@@ -1,13 +1,13 @@
 // Deepward Chapter 2 — the Black Sea screen: HUD, dock/island panels, story cards, town view, sunrise.
-import { PROD, DOCK, ISLANDS, isle, DOCK_UP, SUN_NEED, LINE_FRAC, BOTTLES, SEA_INTRO, TOWN_LINES, GIFT_TEXT, ORLA_END, MAX_LV, SLOTS, SLOT_BUILDS, slotCost, CREW, PARTS, SEATS, PART_SLOTS, KILN, NETS, BELLOWS, CREW_LINES, OLD } from './sea-data.js?v=28';
+import { PROD, DOCK, ISLANDS, isle, DOCK_UP, SUN_NEED, LINE_FRAC, BOTTLES, SEA_INTRO, TOWN_LINES, GIFT_TEXT, ORLA_END, MAX_LV, SLOTS, SLOT_BUILDS, slotCost, CREW, PARTS, SEATS, PART_SLOTS, KILN, NETS, BELLOWS, CREW_LINES, OLD } from './sea-data.js?v=30';
 import {
   createSea, loadSea, serializeSea, stepSea, applyOffline, val, holdMax, dockCost, prod, cap, totalProd, litCount, linesOpen, sunSeen,
   islandAction, lightIsland, buyLine, buyDock, carryLight, nextLine, hullMax, lanternMax, bloomBright, netCatch, kilnMul, harvestBloom, stoke, haulNets,
   pumpBellows, aimBeam, buyBuoy, dropBuoy, buoysLeft, nextBuoyCost, buildSlot, setCrew, setPart, chooseWreck, aboard, fitted,
-} from './sea.js?v=28';
-import { createSeaView } from './sea-render.js?v=28';
-import { personIcon } from './icons.js?v=28';
-import { PEOPLE } from './data.js?v=28';
+} from './sea.js?v=30';
+import { createSeaView } from './sea-render.js?v=30';
+import { personIcon } from './icons.js?v=30';
+import { PEOPLE } from './data.js?v=30';
 
 const SEA_KEY = 'deepward_sea_v1';
 const $ = (q) => document.querySelector(q);

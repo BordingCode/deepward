@@ -646,14 +646,67 @@ test('valley: frost blocks building until a lamp clears it; ruins give a choice'
   assert.ok(s.helpersOpen.cat);
 });
 
-test('valley: the bell needs its people and ends the chapter', () => {
+test('valley: the bell is built in 3 parts; the last needs bronze and 60 people', async () => {
+  const V3 = await import('../js/valley.js');
   const s = createValley();
-  s.seen.fill(true); s.wood = 999; s.stone = 999;
-  assert.equal(canBuild(s, VHILL.x, VHILL.y, 'bell').ok, false);
-  s.people = 60;
-  for (let i = 0, n = 0; n < 5; i++) if (s.ter[i] === 'grass' && !s.b[i]) { s.b[i] = 'store'; n++; }
+  s.seen.fill(true);
+  for (let i = 0, n = 0; n < 6; i++) if (s.ter[i] === 'grass' && !s.b[i]) { s.b[i] = 'store'; n++; }
+  s.wood = 800; s.stone = 800;
   assert.ok(vBuild(s, VHILL.x, VHILL.y, 'bell'));
+  assert.equal(s.bell, 1); assert.equal(s.done, false);
+  assert.ok(V3.buildPart(s));
+  assert.equal(s.bell, 2);
+  s.bronze = 120;
+  assert.equal(V3.canPart(s).ok, false, 'needs people');
+  s.people = 70;
+  assert.ok(V3.buildPart(s));
   assert.equal(s.done, true);
+});
+
+test('valley2: a forge turns wood + stone into bronze, only after the foundation', () => {
+  const s = createValley();
+  s.seen.fill(true); s.wood = 100; s.stone = 100; s.people = 10;
+  const t = findTile(s, (x, y) => s.ter[vIdx(x, y)] === 'grass' && !s.b[vIdx(x, y)] && y > 10);
+  assert.equal(canBuild(s, t.x, t.y, 'forge').ok, false);
+  s.bell = 1;
+  assert.ok(vBuild(s, t.x, t.y, 'forge'));
+  const r = vRates(s);
+  assert.ok(r.bronze > 0 && r.stone < 0);
+});
+
+test('valley2: wolves come in winter, a tap chases one off, lamps scare them', async () => {
+  const V3 = await import('../js/valley.js');
+  const s = createValley();
+  s.season = 3; s.seasonT = 0; s.food = 100; s.wood = 100;
+  for (let i = 0; i < 600 && !s.wolves.length; i++) stepValley(s, 0.05);
+  assert.ok(s.wolves.length > 0, 'a wolf came');
+  const w = s.wolves[0];
+  assert.ok(V3.scareWolf(s, w.x, w.y));
+  assert.ok(w.flee);
+  // a lamp right next to a wolf makes it flee by itself
+  s.wolves.push({ x: 3.5, y: 10.5, flee: false, t: 0 });
+  s.b[vIdx(3, 10)] = 'lamp'; s.built.push(vIdx(3, 10));
+  stepValley(s, 0.05);
+  assert.ok(s.wolves[s.wolves.length - 1].flee);
+});
+
+test('valley2: a granted wish gives a gift choice; laws trade off', async () => {
+  const V3 = await import('../js/valley.js');
+  const s = createValley();
+  s.wood = 100;
+  s.wish = { kind: 'build', id: 'house', n: 1, who: 'tobb', base: 0 };
+  const t = findTile(s, (x, y) => canBuild(s, x, y, 'house').ok);
+  vBuild(s, t.x, t.y, 'house');
+  stepValley(s, 0.1);
+  assert.equal(s.offer.kind, 'gift');
+  assert.ok(vChoose(s, 0));
+  assert.equal(s.wish, null);
+  const room0 = vRoom(s), eat0 = vRates(s).food;
+  s.laws.push('big');
+  assert.ok(vRoom(s) > room0);
+  assert.ok(vRates(s).food < eat0);
+  const back = V3.loadValley(V3.serializeValley(s));
+  assert.deepEqual(back.laws, ['big']);
 });
 
 test('valley: helpers double their building', () => {

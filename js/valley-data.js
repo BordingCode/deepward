@@ -35,7 +35,8 @@ export const BUILD = [
   { id: 'mill', name: 'Mill', on: ['grass'], cost: { wood: 30, stone: 15 }, work: 1, desc: 'Fields around it ×1.3.' },
   { id: 'store', name: 'Storehouse', on: ['grass'], cost: { wood: 25, stone: 12 }, desc: '+100 of every good.' },
   { id: 'lamp', name: 'Lamp post', on: ['grass', 'rock', 'forest'], cost: { wood: 10, stone: 8 }, desc: 'Clears the frost around it.' },
-  { id: 'bell', name: 'The Sun Bell', on: ['hill'], cost: { wood: 500, stone: 600 }, needPeople: 60, desc: 'Ring it for midsummer.' },
+  { id: 'forge', name: 'Forge', on: ['grass'], cost: { wood: 50, stone: 40 }, work: 2, make: 'bronze', desc: 'Wood + stone → bronze, for the bell.', after: 'bell' },
+  { id: 'bell', name: 'Sun Bell foundation', on: ['hill'], cost: { stone: 300 }, desc: 'The bell is built in 3 parts.' },
 ];
 export const bdef = (id) => BUILD.find((b) => b.id === id);
 export const LAMP_R = 3.6;           // frost cleared around a lamp (tiles, round)
@@ -68,7 +69,7 @@ export const EVENTS = [
   { id: 'flood', when: 'spring', text: 'The river floods. Fields by the water rest.' },
   { id: 'sunny', when: ['spring', 'summer'], text: 'Long sunny days. Fields ×1.5.' },
   { id: 'rats', when: 'autumn', text: 'Rats in the stores! −30% food.', unless: 'cat', unlessText: 'Biscuit handled the rats.' },
-  { id: 'wolves', when: 'winter', text: 'Wolves in the frost! −25% food.', unless: 'lamps3', unlessText: 'The lamps kept the wolves away.' },
+  { id: 'wolves', when: 'winter', text: 'Wolves howl. A big pack this winter.' },
   { id: 'travelers', when: ['spring', 'summer', 'autumn'], text: 'Travelers arrive. +3 people if there\'s room.' },
   { id: 'merchant', when: ['summer', 'autumn'], text: 'A merchant offers a trade.', trade: true },
   { id: 'cold', when: 'winter', text: 'A hard frost. Houses burn double.' },
@@ -86,5 +87,42 @@ export const VALLEY_LINES = [
   ['pip', 'I named a cow. Then I named all the cows. They\'re all called Biscuit.'],
   ['orla', 'Ring that bell and I\'m taking a nap. A long one.'],
 ];
-export const VALLEY_INTRO = 'The frost is melting. Build the valley, get through the winters, ring the Sun Bell.';
+export const VALLEY_INTRO = 'The frost is melting. Build the valley, get through the winters, build and ring the Sun Bell.';
 export const BELL_END = ['The bell rang over the valley.', 'Nobody went to bed.'];
+
+// ---------- Valley v2: wishes, wolves, laws, the bell in parts, the forge ----------
+// the Sun Bell is built in three parts on the hill; the last needs bronze from a forge
+export const BELL_PARTS = [
+  { name: 'Foundation', cost: { stone: 300 } },
+  { name: 'Tower', cost: { wood: 700, stone: 400 } },
+  { name: 'The bell', cost: { bronze: 120 }, needPeople: 70 },
+];
+export const FORGE = { use: 0.14, make: 0.07 };    // wood + stone in per s → bronze out per s (per forge)
+
+// villagers wish for things, one wish per season; grant it in time → pick a gift
+export const WISH_WHO = { house: 'tobb', field: 'pip', fisher: 'pip', cutter: 'brann', quarry: 'brann', lamp: 'orla', store: 'cat', mill: 'pip', forge: 'brann', people: 'tobb', food: 'pip', wood: 'brann', stone: 'brann', ruin: 'orla' };
+export const GIFTS = [
+  { id: 'wood', name: '+60 wood', give: { wood: 60 } },
+  { id: 'stone', name: '+45 stone', give: { stone: 45 } },
+  { id: 'food', name: '+60 food', give: { food: 60 } },
+  { id: 'bf', name: 'Food +10% for good', boost: 'food' },
+  { id: 'bw', name: 'Wood +10% for good', boost: 'wood' },
+  { id: 'bs', name: 'Stone +10% for good', boost: 'stone' },
+];
+export const BOOST_STEP = 0.1;
+
+// wolves: come out of the frost in winter. Tap one to chase it off. Lamps scare them.
+export const WOLF = { every: [13, 5], speed: 0.55, lampR: 2.2, steal: 0.12, tapR: 1.2, spook: 30 };   // a building a wolf reaches stops for 30 s
+
+// the spring council: pick one law each spring (from year 2). Every law has a price.
+export const LAWS = [
+  { id: 'long', name: 'Long days', desc: 'All work ×1.2 · people eat ×1.25' },
+  { id: 'feast', name: 'Feast days', desc: 'Newcomers ×2 · fields ×0.85' },
+  { id: 'stonefirst', name: 'Stone first', desc: 'Quarries ×1.5 · woodcutters ×0.8' },
+  { id: 'hearth', name: 'Shared hearths', desc: 'Houses burn ×0.6 wood · −1 room each' },
+  { id: 'watch', name: 'Night watch', desc: 'Half the wolves · 2 people on watch' },
+  { id: 'big', name: 'Big families', desc: 'Houses +2 room · people eat ×1.15' },
+  { id: 'lamps', name: 'Lamplighters', desc: 'Lamps clear +1.5 frost · lamps cost ×1.5' },
+  { id: 'smiths', name: 'Smiths\' guild', desc: 'Forges ×1.5 · quarries ×0.85' },
+];
+export const WISH_LINES = { pip: 'Pip has a wish', brann: 'Brann has a wish', tobb: 'Old Tobb has a wish', orla: 'Orla has a wish', cat: 'Biscuit wants something' };

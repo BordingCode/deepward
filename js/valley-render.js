@@ -1,7 +1,7 @@
 // Deepward Chapter 3 — draws the valley (top-down pixel tiles, seasons, frost) onto the shared canvas.
-import { VW, VH, SEASON_LEN } from './valley-data.js?v=28';
-import { HOME, HILL, idx, staffing, helperAt, seasonOf } from './valley.js?v=28';
-import { personIcon } from './icons.js?v=28';
+import { VW, VH, SEASON_LEN } from './valley-data.js?v=30';
+import { HOME, HILL, idx, staffing, helperAt, seasonOf } from './valley.js?v=30';
+import { personIcon } from './icons.js?v=30';
 
 const TS = 16;
 const px = (g, x, y, c, w = 1, h = 1) => { g.fillStyle = c; g.fillRect(x, y, w, h); };
@@ -81,6 +81,17 @@ export function createValleyView(R) {
       if (edge) { g.fillStyle = `rgba(255,255,255,${0.15 + 0.1 * Math.sin(t * 2 + x + y)})`; g.fillRect(sx, sy, TS, TS); }
       if (x === HILL.x && y === HILL.y) { px(g, sx + 6, sy + 4, '#8aa0b0', 4, 8); px(g, sx + 5, sy + 3, '#8aa0b0', 6, 2); }
     }
+    // wolves
+    for (const w of s.wolves || []) {
+      const X = Math.round(w.x * TS - cx), Y = Math.round(w.y * TS - cy), f = w.flee ? (w.x < HOME.x + 1 ? -1 : 1) : (w.dir || 1), step = (t * (w.flee ? 14 : 8) | 0) % 2;
+      px(g, X - 5, Y + 4, '#00000055', 11, 2);
+      px(g, X - 4, Y - 1, '#4a4e58', 9, 4); px(g, X - 3, Y + 3, '#3a3e48', 1, 2 + step); px(g, X + 2, Y + 3, '#3a3e48', 1, 3 - step);
+      px(g, X + 4 * f - (f < 0 ? 2 : 0), Y - 3, '#5a5e68', 4, 4); px(g, X + (f > 0 ? 6 : -5), Y - 1, '#5a5e68', 2, 2);
+      px(g, X + (f > 0 ? 5 : -3), Y - 3, '#3a3e48', 1, 1); px(g, X + (f > 0 ? 6 : -4), Y - 2, w.flee ? '#ffffff' : '#ffe040');
+      px(g, X - 5 * f - (f > 0 ? 1 : 0), Y - 2, '#4a4e58', 2, 1);
+      if (!w.flee) { const rr = 9 + Math.sin(t * 6) * 1.5, c = (t * 4 | 0) % 2 ? '#ff5a4a' : '#ffd0c0'; for (let k = 0; k < 20; k++) { const an = k / 20 * 6.28; px(g, Math.round(X + Math.cos(an) * rr), Math.round(Y + Math.sin(an) * rr * 0.8), c); } }
+    }
+    for (const k in s.spook || {}) { const i = +k, X = (i % VW) * TS - cx, Y = ((i / VW) | 0) * TS - cy; px(g, X + 12, Y + 1, '#ff5a4a', 2, 5); px(g, X + 12, Y + 7, '#ff5a4a', 2, 2); }
     // selection
     if (V.sel) {
       const sx = V.sel.x * TS - cx, sy = V.sel.y * TS - cy, c = (t * 4 | 0) % 2 ? '#fff4c0' : '#ffb84a';
@@ -187,8 +198,18 @@ function building(g, b, sx, sy, x, y, P, t, sea, on, s) {
     }
     case 'store': { px(g, sx + 1, sy + 5, '#8a3a2a', 14, 10); for (let r = 0; r < 4; r++) px(g, sx + r, sy + 1 + r, '#5a2418', 16 - 2 * r, 1); px(g, sx + 6, sy + 9, '#3a1810', 4, 6); px(g, sx + 7, sy + 9, '#5a3020', 1, 6); if (snow) px(g, sx + 1, sy + 1, '#fff', 14, 1); break; }
     case 'lamp': { px(g, sx + 7, sy + 4, '#2a2026', 2, 11); px(g, sx + 5, sy + 2, '#2a2026', 6, 3); px(g, sx + 6, sy + 3, '#ffe070', 4, 1); g.fillStyle = `rgba(255,230,120,${0.12 + 0.05 * Math.sin(t * 3 + x)})`; g.fillRect(sx - 4, sy - 4, 24, 24); break; }
+    case 'forge': {
+      px(g, sx + 2, sy + 6, '#5a4a44', 12, 9); for (let r = 0; r < 3; r++) px(g, sx + 1 + r, sy + 3 + r, '#3a2a26', 14 - 2 * r, 1);
+      px(g, sx + 11, sy + 1, '#4a3a36', 3, 5); px(g, sx + 5, sy + 10, on ? ((t * 6 | 0) % 2 ? '#ffb84a' : '#ff7a2a') : '#2a1a14', 4, 3);
+      if (on && Math.random() < 0.08) { }
+      break;
+    }
     case 'bell': {
-      px(g, sx + 3, sy + 3, '#8a8478', 10, 12); px(g, sx + 5, sy + 5, '#2a2026', 6, 6);
+      const parts = s.bell || 0;
+      px(g, sx + 1, sy + 12, '#8a8478', 14, 3); px(g, sx + 2, sy + 11, '#a8a498', 12, 1);
+      if (parts < 2) { px(g, sx + 3, sy + 8, '#5a3a1e', 1, 4); px(g, sx + 12, sy + 8, '#5a3a1e', 1, 4); px(g, sx + 3, sy + 8, '#7a5230', 10, 1); break; }
+      px(g, sx + 3, sy + 3, '#8a8478', 10, 9); px(g, sx + 5, sy + 5, '#2a2026', 6, 6);
+      if (parts < 3) { px(g, sx + 2, sy + 1, '#6a3a2a', 12, 2); break; }
       const sw = s.done ? Math.round(Math.sin(t * 8) * 1.5) : 0;
       px(g, sx + 6 + sw, sy + 6, '#ffd040', 4, 4); px(g, sx + 5 + sw, sy + 9, '#ffd040', 6, 1); px(g, sx + 2, sy + 1, '#6a3a2a', 12, 2);
       break;

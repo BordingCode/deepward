@@ -381,3 +381,21 @@ button.task.act:active { transform: translateY(2px); box-shadow: 0 1px 0 #000; }
 #sea-offer { justify-content: center; background: #000a; }
 #sea-offer .card { display: flex; flex-direction: column; gap: 8px; }
 #sea-offer button.boon { align-items: center; text-align: center; }
+
+/* Valley v2 */
+#val-bronze { display: none; } #val-bronze.on { display: flex; }
+.chip.wish { display: none; align-items: center; gap: 6px; font-size: 14px; line-height: 1.15; min-width: 0; flex: 1; border-color: #e8c84a; }
+.chip.wish.on { display: flex; }
+.chip.wish img { width: 22px; height: 22px; image-rendering: pixelated; flex: none; }
+.chip.wish b { color: var(--amber); }
+.chip.wish .wp { margin-left: auto; font-weight: 800; white-space: nowrap; }
+.bellparts { display: flex; gap: 6px; margin: 6px 0; }
+.bellparts span { flex: 1; padding: 6px 4px; border-radius: 6px; background: #120d16; border: 2px solid #4a3828; font-size: 13px; text-align: center; color: var(--dim); }
+.bellparts span.done { border-color: #6ad08a; color: var(--ink); }
+.bellparts span.next { border-color: var(--amber); color: var(--ink); }
+.lawlist { margin: 6px 0; text-align: left; font-size: 13px; color: var(--dim); }
+.lawlist b { color: var(--ink); }
+.chip.good { min-width: 0; }
+.goods.four .chip.good { flex-wrap: wrap; row-gap: 0; padding: 3px 6px; }
+.goods.four .chip.good b { font-size: 15px; }
+.goods.four .chip.good small { width: 100%; margin-left: 13px; font-size: 11px; }

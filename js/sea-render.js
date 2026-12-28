@@ -1,6 +1,6 @@
 // Deepward Chapter 2 — draws the Black Sea (top-down pixel art) onto the shared screen canvas.
-import { SEA_W, SEA_H, DOCK, ISLE_R, ISLANDS, BOTTLES, EEL_WARN, EEL_HIT, LINE_FRAC, BUOY, OLD, isle } from './sea-data.js?v=28';
-import { cap, prod, isleR, bloomBright, fogGone, hasSlot } from './sea.js?v=28';
+import { SEA_W, SEA_H, DOCK, ISLE_R, ISLANDS, BOTTLES, EEL_WARN, EEL_HIT, LINE_FRAC, BUOY, OLD, isle } from './sea-data.js?v=30';
+import { cap, prod, isleR, bloomBright, fogGone, hasSlot } from './sea.js?v=30';
 
 const mk = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
 const px = (g, x, y, col, w = 1, h = 1) => { g.fillStyle = col; g.fillRect(x, y, w, h); };
