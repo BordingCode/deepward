@@ -1,12 +1,12 @@
 // Deepward Chapter 2 — the Black Sea screen: HUD, dock/island panels, story cards, town view, sunrise.
-import { PROD, DOCK, ISLANDS, isle, DOCK_UP, SUN_NEED, LINE_FRAC, BOTTLES, SEA_INTRO, TOWN_LINES, GIFT_TEXT, ORLA_END, MAX_LV } from './sea-data.js?v=19';
+import { PROD, DOCK, ISLANDS, isle, DOCK_UP, SUN_NEED, LINE_FRAC, BOTTLES, SEA_INTRO, TOWN_LINES, GIFT_TEXT, ORLA_END, MAX_LV } from './sea-data.js?v=20';
 import {
   createSea, loadSea, serializeSea, stepSea, applyOffline, val, holdMax, dockCost, prod, cap, totalProd, litCount, linesOpen, sunSeen,
   islandAction, lightIsland, buyLine, buyDock, carryLight, nextLine,
-} from './sea.js?v=19';
-import { createSeaView } from './sea-render.js?v=19';
-import { personIcon } from './icons.js?v=19';
-import { PEOPLE } from './data.js?v=19';
+} from './sea.js?v=20';
+import { createSeaView } from './sea-render.js?v=20';
+import { personIcon } from './icons.js?v=20';
+import { PEOPLE } from './data.js?v=20';
 
 const SEA_KEY = 'deepward_sea_v1';
 const $ = (q) => document.querySelector(q);
@@ -75,15 +75,30 @@ export function seaFrame(dt) {
     stepSea(sea, dt, ctx.target(V));
     events();
   }
-  V.draw(sea, dt, { goal: goal() });
+  const pl = plan();
+  V.draw(sea, dt, { goal: pl && pl.to });
+  const gl = $('#sea-goal'), txt = pl && litCount(sea) < 3 ? pl.say : '';
+  if (gl.textContent !== txt) gl.textContent = txt;
+  gl.classList.toggle('show', !!txt);
   hud();
   saveT += dt; if (saveT > 10) { saveT = 0; seaSave(); }
 }
-function goal() {
-  const next = ISLANDS.find((i) => !sea.isl[i.id].lit);
-  if (!next) return null;
-  if (next.final && !sunSeen(sea)) return null;
-  return next.final && sea.boat.hold < SUN_NEED ? (sea.bank + sea.boat.hold >= SUN_NEED ? DOCK : null) : (next.final || sea.bank >= next.cost ? next : null);
+// where to go next + one short line saying why (guides the first islands)
+function plan() {
+  const s = sea, b = s.boat, next = ISLANDS.find((i) => !s.isl[i.id].lit);
+  const full = holdMax(s) - b.hold < 1;
+  if (next && next.final) {
+    if (!sunSeen(s)) return null;
+    if (b.hold >= SUN_NEED) return { to: next, say: 'Sail north to the Sun Isle' };
+    return s.bank + b.hold >= SUN_NEED ? { to: DOCK, say: 'Load light at the dock' } : null;
+  }
+  if (next && s.bank >= next.cost) return { to: next, say: `Light ${next.name} · ✹ ${fmt(next.cost)}` };
+  if (b.hold >= 1 && (full || !s.at || s.at === 'dock')) return { to: DOCK, say: 'Bring the light home to the dock' };
+  let src = null;
+  for (const i of ISLANDS) { const st = s.isl[i.id]; if (st.lit && !i.final && LINE_FRAC[st.line] < 1 && st.store >= 1 && (!src || st.store > s.isl[src.id].store)) src = i; }
+  if (src && s.at !== src.id) return { to: src, say: `Collect ✹ at ${src.name}` };
+  if (src) return { to: null, say: 'Loading…' };
+  return next ? { to: null, say: `Next: ${next.name} · ✹ ${fmt(next.cost)}` } : null;
 }
 
 function events() {
@@ -154,6 +169,7 @@ const rate = (p) => (p < 10 ? p.toFixed(1) : String(Math.round(p)));
 const price = (c, ok) => `<span class="pr ${ok ? 'ok' : 'no'}">✹ ${fmt(c)}</span>`;
 function dockHtml() {
   const s = sea;
+  if (!s.isl.moss.lit) return `<h3>The dock</h3><p class="tip">Light Moss Isle first. Upgrades come after.</p>`;
   const rows = DOCK_UP.map((u) => {
     const c = dockCost(s, u.id), lv = s.up[u.id], cur = u.vals[lv], nxt = u.vals[lv + 1];
     const show = (v) => (u.id === 'hull' ? v + '♥' : u.id === 'speed' ? v : fmt(v) + (u.unit || ''));

@@ -2,19 +2,19 @@
 import {
   TS, ORES, ORE_KEYS, TILES, BRANCHES, TREE, BOONS, TAGS, MILESTONES, JOURNAL, LAYERS, TIER_NAMES,
   SMELT_RATE, HEAT_MAX, HEAT_RULES, EVENTS, GROUND, PEOPLE, PAGES, layerIndex,
-} from './data.js?v=19';
+} from './data.js?v=20';
 import {
   createMeta, nodeState, buyNode, lvl, perks, startOptions, smelt, mergeMeta, affordableCount, boonPool, setHeat, canAfford,
-} from './meta.js?v=19';
+} from './meta.js?v=20';
 import {
   createRun, step, toggleRecall, packCount, depthOf, packFull, addOre, pickBoon, rerollOffer, makeOffer,
   serializeRun, deserializeRun, boonDef, declineOffer, SAVE_VERSION,
-} from './world.js?v=19';
-import { buildArt, buildSurface } from './art.js?v=19';
-import { nodeIcon, personIcon } from './icons.js?v=19';
-import { createRenderer } from './render.js?v=19';
-import { sfx, unlockAudio, isMuted, setMuted } from './audio.js?v=19';
-import { initSea, enter as enterSea, leave as leaveSea, seaFrame, seaLoad, seaReset, seaSave, seaTown, seaDawn } from './sea-main.js?v=19';
+} from './world.js?v=20';
+import { buildArt, buildSurface } from './art.js?v=20';
+import { nodeIcon, personIcon } from './icons.js?v=20';
+import { createRenderer } from './render.js?v=20';
+import { sfx, unlockAudio, isMuted, setMuted } from './audio.js?v=20';
+import { initSea, enter as enterSea, leave as leaveSea, seaFrame, seaLoad, seaReset, seaSave, seaTown, seaDawn } from './sea-main.js?v=20';
 
 const SAVE_KEY = 'deepward_save_v5';
 const STEP = 1 / 60;

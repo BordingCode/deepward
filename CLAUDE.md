@@ -14,7 +14,7 @@ Read `~/cc/gamedev-kb/INDEX.md` before changing game code.
 - `js/icons.js` — 12×12 pixel icons per upgrade node (`MAP` id → icon + accent).
 - `js/main.js` — input, HUD, boon cards, summary, village tabs (Upgrades = visual icon tree per branch via `treeLayout`, tap a tile → card + Buy in the sticky dive bar / Milestones & journal + smelter + Heat), ending.
 - `tools/pacing.mjs` — **pacing robot**: plays the whole game (dives + buying). `node tools/pacing.mjs [players] [maxDives] [careful|careless]`.
-- Tests: `node --test tests/` (40 tests).
+- Tests: `node --test tests/` (41 tests).
 - Debug: `window.__dw` — `state()`, `run`, `meta`, `tp(x,y)`, `give(ore,n)`, `oil(v)`, `store({coal:5})`, `recall()`, `hold('down')`, `unlock(true|false)` (max/clear whole web), `offer()`, `heart()` (teleport next to the Heart), `village()`.
 - **Deploy:** `tools/bump.sh` (bumps every `?v=` + SW cache), commit, push. Live: https://bordingcode.github.io/deepward/
 - Save key `deepward_save_v5` = `{v:5, meta, run}`. v1–v4 saves are deleted (title says old saves start fresh).
@@ -50,3 +50,4 @@ Unlocked by `meta.lampLit` (lamp ending → "Through the door ⛵"; also title +
 - Village grows: `buildSurface({town, dawn})` hill houses per island lit; `R.drawTown(t, dawn)`; villager line per island (`TOWN_LINES`).
 - Robot: `node tools/sea-pacing.mjs 4 0.7` → Sun Isle ~65 min (plays perfectly; a human ~1.5 h). Debug `window.__sea` (`s`, `give`, `tp`, `lightAll`, `town`, `sunrise`).
 - **New game** (title) wipes the mine AND the sea.
+- **Never stuck** (Mathias spent his 30 ✹ on Hold first): with no island lit, the bank refills to 30; dock upgrades hidden until Moss Isle is lit; `#sea-goal` line ("Light Moss Isle", "Bring the light home", "Collect ✹ at …") + arrow guide the first 3 islands.

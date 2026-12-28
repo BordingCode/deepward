@@ -2,7 +2,7 @@
 import {
   SEA_W, SEA_H, DOCK, ISLE_R, START_LIGHT, PROD, CAP_S, UP_GROWTH, ISLANDS, isle, MAX_LV, PRISM_MUL, SUN_NEED, PROD_MUL,
   LINE_FRAC, lineCost, DOCK_UP, dockUp, EEL_WARN, EEL_HIT, BITE_LOSS, EEL_EVERY, FOG_DRAIN, DEEP_Y, BOTTLES,
-} from './sea-data.js?v=19';
+} from './sea-data.js?v=20';
 
 export const SEA_VERSION = 1;
 const OFFLINE_MAX = 8 * 3600;
@@ -70,6 +70,8 @@ export function eelEvery(y) { const k = danger(y); return y < DEEP_Y ? EEL_EVERY
 // target: {x, y} in sea pixels (the finger), or null to drift
 export function stepSea(s, dt, target) {
   const b = s.boat;
+  // never stuck: with no island lit and too little light for the first one, Orla's spare light is back
+  if (!s.isl.moss.lit && s.bank + b.hold < isle('moss').cost) s.bank = START_LIGHT - b.hold;
   s.stats.time += dt;
   // islands make light
   for (const i of ISLANDS) {

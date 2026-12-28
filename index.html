@@ -15,7 +15,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Tiny5&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/main.css?v=19">
+  <link rel="stylesheet" href="css/main.css?v=20">
 </head>
 <body>
   <div id="app">
@@ -97,6 +97,7 @@
         <div class="chip" id="sea-holdbox"><span class="ic">Hold</span><b id="sea-hold">0/40</b></div>
         <div id="sea-lantern"><span class="ic">✹</span><div class="track"><div id="sea-lan-fill"></div><span id="sea-lan-num"></span></div></div>
       </div>
+      <div id="sea-goal"></div>
       <div id="sea-sheet"></div>
     </div>
 
@@ -118,7 +119,7 @@
       }
     }, 4000);
   </script>
-  <script type="module" src="js/main.js?v=19"></script>
+  <script type="module" src="js/main.js?v=20"></script>
   <script>
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });

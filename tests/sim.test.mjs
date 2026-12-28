@@ -500,3 +500,10 @@ test('sea: time away fills stores (capped) and survives save/load', () => {
   assert.equal(back.isl.moss.lit, true);
   assert.equal(back.bank, s.bank);
 });
+
+test('sea: spending the starting light on the dock can never get you stuck', () => {
+  const s = createSea();
+  s.bank = 0; s.up.hold = 1;   // Mathias's case: bought Hold first
+  stepSea(s, 1 / 60, null);
+  assert.ok(s.bank >= 25, 'enough to light Moss Isle again');
+});
