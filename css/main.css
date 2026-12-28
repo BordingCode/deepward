@@ -302,3 +302,51 @@ button.lookup { width: 100%; margin-top: 8px; padding: 9px; border: 0; border-ra
 .overlay .say { text-align: left; }
 #sea-goal { margin: 10px auto 0; width: max-content; max-width: 92vw; padding: 6px 14px; background: #000c; border: 2px solid var(--amber-d); border-radius: 20px; font-size: 16px; font-weight: 700; text-shadow: var(--outline); display: none; }
 #sea-goal.show { display: block; }
+
+/* ---------- Chapter 3: the Valley ---------- */
+#valhud { position: absolute; inset: 0; pointer-events: none; display: none; }
+#valhud.on { display: block; }
+#valhud .bar { max-width: 560px; display: flex; align-items: center; gap: 6px; padding: 0 10px; }
+#valhud .bar:first-child { padding-top: calc(var(--safe-t) + 8px); }
+#valhud .bar.small { margin-top: 6px; }
+.chip.season { flex: 1; position: relative; overflow: hidden; align-items: center; font-size: 18px; }
+.chip.season span { font-size: 13px; color: var(--dim); margin-left: auto; position: relative; }
+.chip.season b { position: relative; }
+.chip.season i { position: absolute; left: 0; bottom: 0; height: 3px; background: var(--amber); }
+.chip.season.winter { border-color: #8ab8d8; } .chip.season.winter i { background: #bfe4ff; }
+.chip.season.spring i { background: #8ad04a; } .chip.season.autumn i { background: #e0942e; }
+.chip.good { flex: 1; align-items: center; gap: 5px; padding: 4px 7px; }
+.chip.good b { font-size: 17px; }
+.chip.good small { font-size: 12px; color: var(--green); font-weight: 700; margin-left: auto; }
+.chip.good small.neg { color: var(--red); }
+.chip.good.full { border-color: var(--amber); }
+.chip.good.empty { border-color: var(--red); animation: pulse .6s steps(2) infinite; }
+#val-people small { font-size: 12px; color: var(--amber); font-weight: 700; }
+i.gd { display: inline-block; width: 11px; height: 11px; border: 1px solid #000; border-radius: 2px; flex: none; }
+#val-warn { margin: 8px auto 0; width: max-content; max-width: 92vw; padding: 6px 14px; background: #2a0c0ccc; border: 2px solid var(--red); border-radius: 20px; font-size: 15px; font-weight: 700; text-shadow: var(--outline); display: none; }
+#val-warn.show { display: block; }
+#val-sheet { position: absolute; left: 50%; bottom: calc(var(--safe-b) + 10px); transform: translate(-50%, 20px); width: min(96vw, 440px); max-height: 46vh; overflow-y: auto; background: #1d1622f2; border: 3px solid var(--edge); border-radius: 10px; box-shadow: 0 0 0 3px #000; padding: 10px 10px 8px; pointer-events: auto; opacity: 0; visibility: hidden; transition: opacity .2s, transform .2s, visibility 0s .2s; }
+#val-sheet.open { opacity: 1; visibility: visible; transform: translate(-50%, 0); transition: opacity .2s, transform .2s; }
+#val-sheet h3 { margin: 0 0 4px; font-size: 18px; text-align: center; }
+#val-sheet .tip, .overlay .tip { margin: 4px 0; font-size: 14px; color: var(--dim); text-align: center; }
+.overlay .tip.big { font-size: 17px; color: var(--ink); }
+#val-sheet .no, .no { color: var(--red); }
+button.srow.vb { align-items: flex-start; }
+button.srow:disabled { opacity: .55; }
+.vbn { flex: 1; display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.vbn em { font-style: normal; font-size: 13px; color: var(--green); font-weight: 700; }
+.vbn small { font-size: 12px; color: var(--dim); font-weight: 600; line-height: 1.25; }
+.vbc { display: flex; flex-direction: column; align-items: flex-end; gap: 3px; }
+.vbc small { font-size: 11px; color: var(--dim); }
+.cst { display: inline-flex; align-items: center; gap: 4px; padding: 2px 6px; border-radius: 5px; background: #000; font-weight: 800; font-size: 14px; }
+.cst.ok { color: var(--ink); } .cst.no { color: var(--red); }
+img.hface { width: 26px; height: 26px; image-rendering: pixelated; background: #2a1e24; border-radius: 5px; }
+#val-offer { justify-content: center; background: #000a; }
+#val-offer .card { display: flex; flex-direction: column; gap: 8px; }
+#val-offer button.boon { align-items: center; text-align: center; }
+#val-offer button.boon:disabled { opacity: .5; }
+.tsay { display: flex; align-items: center; gap: 8px; text-align: left; font-weight: 600; }
+.tsay img { width: 28px; height: 28px; image-rendering: pixelated; }
+#ending.over { background: #0006; }
+button.srow.vb { padding: 7px 10px; margin-top: 5px; }
+.vbc { flex-direction: row; align-items: center; gap: 4px; flex-wrap: wrap; justify-content: flex-end; max-width: 45%; }

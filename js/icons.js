@@ -1,5 +1,5 @@
 // Little 12×12 pixel icons for the upgrade tree. Drawn once, cached as data URLs.
-import { ORES } from './data.js?v=22';
+import { ORES } from './data.js?v=24';
 
 const PAL = {
   k: '#1a1210', w: '#fff6dc', g: '#c8d0d8', G: '#7a8490', b: '#9a6a38', B: '#5a3a1e',
@@ -50,6 +50,7 @@ const I = {
   brann: ['...BBBBBB...', '..rrrrrrrr..', '..ssssssss..', '..skssssks..', '..ssssssss..', '..BsssSssB..', '..BBBBBBBB..', '..BBBrrBBB..', '..BBBBBBBB..', '...BBBBBB...', '....BBBB....'],
   pip: ['..o.oooo.o..', '..oooooooo..', '.oossssssoo.', '..ssssssss..', '..skssssks..', '..sossssos..', '..ssssssss..', '...ssrrss...', '....ssss....', '...nnnnnn...', '..nnnnnnnn..', '..nnnnnnnn..'],
   cat: ['.o........o.', '.oo......oo.', '.ooo....ooo.', '.oooooooooo.', '.onkoooonko.', '.oooooooooo.', '.ooooppoooo.', 'w.oooooooo.w', '.oooowwoooo.', '..oooooooo..', '...oooooo...'],
+  orla: ['....hhhh....', '...hhhhhh...', '..hhsssshh..', '..hsssssssh.', '..hskssksh..', '..hssssssh..', '..hsssrssh..', '...ssssss...', '..AAAAAAAA..', '.AAAAAAAAAA.', '.AAAAAAAAAA.'],
   gate: ['...GGGGGG...', '..GGkkkkGG..', '.GGkkkkkkGG.', '.GkkkyykkkG.', '.GkkyyyykkG.', '.GkkyyyykkG.', '.GkkyyyykkG.', '.GkkyyyykkG.', '.GGGGGGGGGG.'],
 };
 

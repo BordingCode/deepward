@@ -14,7 +14,7 @@ Read `~/cc/gamedev-kb/INDEX.md` before changing game code.
 - `js/icons.js` — 12×12 pixel icons per upgrade node (`MAP` id → icon + accent).
 - `js/main.js` — input, HUD, boon cards, summary, village tabs (Upgrades = visual icon tree per branch via `treeLayout`, tap a tile → card + Buy in the sticky dive bar / Milestones & journal + smelter + Heat), ending.
 - `tools/pacing.mjs` — **pacing robot**: plays the whole game (dives + buying). `node tools/pacing.mjs [players] [maxDives] [careful|careless]`.
-- Tests: `node --test tests/` (42 tests).
+- Tests: `node --test tests/` (47 tests).
 - Debug: `window.__dw` — `state()`, `run`, `meta`, `tp(x,y)`, `give(ore,n)`, `oil(v)`, `store({coal:5})`, `recall()`, `hold('down')`, `unlock(true|false)` (max/clear whole web), `offer()`, `heart()` (teleport next to the Heart), `village()`.
 - **Deploy:** `tools/bump.sh` (bumps every `?v=` + SW cache), commit, push. Live: https://bordingcode.github.io/deepward/
 - Save key `deepward_save_v5` = `{v:5, meta, run}`. v1–v4 saves are deleted (title says old saves start fresh).
@@ -52,3 +52,10 @@ Unlocked by `meta.lampLit` (lamp ending → "Through the door ⛵"; also title +
 - **New game** (title) wipes the mine AND the sea.
 - **Glow fish** (Mathias: "long waiting time, can I speed up farming manually?"): up to 14 drift in dark water; sailing through scoops ✹ into the hold = max(4, 4 s of total ✹/s) × (1 + 2·danger). Active play beats waiting; eels + lantern are the price.
 - **Never stuck** (Mathias spent his 30 ✹ on Hold first): with no island lit, the bank refills to 30; dock upgrades hidden until Moss Isle is lit; `#sea-goal` line ("Light Moss Isle", "Bring the light home", "Collect ✹ at …") + arrow guide the first 3 islands.
+
+## Chapter 3: The Valley (2026-12-28, after Mathias finished the Black Sea: "another extension" + earlier "too simple": wanted islands that differ, trade-offs, events, crew)
+Unlocked by `sea.sunLit` (sunrise ending → "Into the valley ☀"; title button). Own save `deepward_valley_v1`. Town-builder through the seasons on a fixed 12×22 tile map (`makeMap(7)`: river, forests, rocks, 6 ruins, Sun Hill at the top, village at the bottom, frost elsewhere).
+- `js/valley-data.js` (numbers/words), `js/valley.js` (pure sim), `js/valley-render.js` (top-down pixel tiles, 4 season palettes, snow/leaves, frost), `js/valley-main.js` (HUD `#valhud`, tap-a-tile sheet `#val-sheet`, ruin/merchant cards `#val-offer`, notes `#val-note`, MIDSUMMER ending).
+- Goods: food / wood / stone (+ people). **Placement matters**: field ×1.5 by the river, mills ×1.3 fields around, fisher/woodcutter/quarry scale with river/forest/rock neighbours. Buildings need workers (built order gets staff first); houses give room. **Winter**: fields stop, houses burn wood; no food or no wood → people leave. Frost: lamp posts clear r 3.6. Storehouses raise the 120 cap (the bell needs 250 wood + 300 stone + 40 people).
+- **Helpers** (one per building): Pip food ×2, Brann wood/stone ×2, Tobb +4 room, Orla (first lamp) +2 frost radius, Biscuit (first ruin) no rats + storage. **Ruins**: pick 1 of 2 relics (trade-off). **Events** each season (from year 2): flood, sunny, rats, wolves (3 lamps stop them), travelers, merchant trade, hard frost.
+- Robot `node tools/valley-pacing.mjs 1` → bell ~60 min. Debug `window.__val` (`s`, `give`, `tap`, `revealAll`, `ring`, `season`). Local server skips the SW (localhost) so edits show without cache clearing.

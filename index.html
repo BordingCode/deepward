@@ -15,7 +15,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Tiny5&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/main.css?v=22">
+  <link rel="stylesheet" href="css/main.css?v=24">
 </head>
 <body>
   <div id="app">
@@ -104,6 +104,22 @@
     <div id="town" class="overlay"><div class="card"><div id="town-body"></div><button id="town-back" class="big">Back to the sea</button></div></div>
     <div id="seanote" class="overlay"><div class="card"><div id="seanote-body"></div><button id="seanote-ok" class="big">OK</button></div></div>
 
+    <div id="valhud">
+      <div class="bar">
+        <div class="chip season" id="val-season"></div>
+        <button id="val-mute" class="icon" aria-label="Sound on/off">🔊</button>
+        <button id="val-menu" class="icon" aria-label="Menu">☰</button>
+      </div>
+      <div class="bar small goods">
+        <div class="chip good" id="val-food"></div><div class="chip good" id="val-wood"></div><div class="chip good" id="val-stone"></div>
+      </div>
+      <div class="bar small goods"><div class="chip" id="val-people"></div></div>
+      <div id="val-warn"></div>
+      <div id="val-sheet"></div>
+    </div>
+    <div id="val-note" class="overlay"><div class="card"><div id="val-note-body"></div><button id="val-note-ok" class="big">OK</button></div></div>
+    <div id="val-offer" class="overlay"><div class="card"></div></div>
+
     <div id="toast"></div>
   </div>
 
@@ -119,9 +135,9 @@
       }
     }, 4000);
   </script>
-  <script type="module" src="js/main.js?v=22"></script>
+  <script type="module" src="js/main.js?v=24"></script>
   <script>
-    if ('serviceWorker' in navigator) {
+    if ('serviceWorker' in navigator && location.hostname !== 'localhost') {
       window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });
     }
   </script>

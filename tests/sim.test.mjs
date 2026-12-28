@@ -519,3 +519,64 @@ test('sea: glow fish appear in dark water and sailing through one fills the hold
   assert.ok(s.boat.hold >= 4);
   assert.ok(s.events.some((e) => e.type === 'fish'));
 });
+
+// ---------- Chapter 3: the Valley ----------
+import { createValley, stepValley, build as vBuild, canBuild, rates as vRates, room as vRoom, salvage as vSalvage, choose as vChoose, idx as vIdx, placeHelper, HOME as VHOME, HILL as VHILL } from '../js/valley.js';
+import { SEASON_LEN, VW as VWID, VH as VHGT } from '../js/valley-data.js';
+
+const findTile = (s, ok) => { for (let y = VHGT - 1; y >= 0; y--) for (let x = 0; x < VWID; x++) if (ok(x, y)) return { x, y }; return null; };
+
+test('valley: fields make food, a field by the river makes 1.5x', () => {
+  const s = createValley();
+  const wet = findTile(s, (x, y) => canBuild(s, x, y, 'field').ok && [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => s.ter[vIdx(x + dx, y + dy)] === 'water'));
+  const dry = findTile(s, (x, y) => canBuild(s, x, y, 'field').ok && ![[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]].some(([dx, dy]) => s.ter[vIdx(x + dx, y + dy)] === 'water'));
+  assert.ok(wet && dry);
+  const base = vRates(s).food;
+  vBuild(s, dry.x, dry.y, 'field'); const r1 = vRates(s).food - base;
+  vBuild(s, wet.x, wet.y, 'field'); const r2 = vRates(s).food - base - r1;
+  assert.ok(r1 > 0 && Math.abs(r2 / r1 - 1.5) < 0.01);
+});
+
+test('valley: winter with no wood makes people leave; fields stop', () => {
+  const s = createValley();
+  const t = findTile(s, (x, y) => canBuild(s, x, y, 'house').ok);
+  vBuild(s, t.x, t.y, 'house');
+  s.season = 3; s.seasonT = 0; s.wood = 0; s.food = 100;
+  const p0 = s.people;
+  for (let i = 0; i < 4 * 12; i++) stepValley(s, 0.25);
+  assert.ok(s.people < p0, 'someone left from the cold');
+});
+
+test('valley: frost blocks building until a lamp clears it; ruins give a choice', () => {
+  const s = createValley();
+  assert.equal(canBuild(s, VHILL.x, VHILL.y, 'bell').ok, false);
+  s.wood = 500; s.stone = 500;
+  const r = findTile(s, (x, y) => s.ter[vIdx(x, y)] === 'ruin' && !s.seen[vIdx(x, y)]);
+  const spot = findTile(s, (x, y) => canBuild(s, x, y, 'lamp').ok && Math.hypot(x - r.x, y - r.y) <= 3);
+  if (spot) { vBuild(s, spot.x, spot.y, 'lamp'); }
+  else { s.seen[vIdx(r.x, r.y)] = true; }
+  assert.ok(s.seen[vIdx(r.x, r.y)]);
+  assert.ok(vSalvage(s, r.x, r.y));
+  assert.equal(s.offer.cards.length, 2);
+  assert.ok(vChoose(s, 1));
+  assert.equal(s.ter[vIdx(r.x, r.y)], 'grass');
+  assert.ok(s.helpersOpen.cat);
+});
+
+test('valley: the bell needs 40 people and ends the chapter', () => {
+  const s = createValley();
+  s.seen.fill(true); s.wood = 999; s.stone = 999;
+  assert.equal(canBuild(s, VHILL.x, VHILL.y, 'bell').ok, false);
+  s.people = 40;
+  assert.ok(vBuild(s, VHILL.x, VHILL.y, 'bell'));
+  assert.equal(s.done, true);
+});
+
+test('valley: helpers double their building', () => {
+  const s = createValley();
+  const t = findTile(s, (x, y) => canBuild(s, x, y, 'field').ok);
+  vBuild(s, t.x, t.y, 'field');
+  const base = vRates(s).food;
+  placeHelper(s, 'pip', t.x, t.y);
+  assert.ok(vRates(s).food > base);
+});

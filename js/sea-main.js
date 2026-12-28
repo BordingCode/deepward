@@ -1,12 +1,12 @@
 // Deepward Chapter 2 — the Black Sea screen: HUD, dock/island panels, story cards, town view, sunrise.
-import { PROD, DOCK, ISLANDS, isle, DOCK_UP, SUN_NEED, LINE_FRAC, BOTTLES, SEA_INTRO, TOWN_LINES, GIFT_TEXT, ORLA_END, MAX_LV } from './sea-data.js?v=22';
+import { PROD, DOCK, ISLANDS, isle, DOCK_UP, SUN_NEED, LINE_FRAC, BOTTLES, SEA_INTRO, TOWN_LINES, GIFT_TEXT, ORLA_END, MAX_LV } from './sea-data.js?v=24';
 import {
   createSea, loadSea, serializeSea, stepSea, applyOffline, val, holdMax, dockCost, prod, cap, totalProd, litCount, linesOpen, sunSeen,
   islandAction, lightIsland, buyLine, buyDock, carryLight, nextLine,
-} from './sea.js?v=22';
-import { createSeaView } from './sea-render.js?v=22';
-import { personIcon } from './icons.js?v=22';
-import { PEOPLE } from './data.js?v=22';
+} from './sea.js?v=24';
+import { createSeaView } from './sea-render.js?v=24';
+import { personIcon } from './icons.js?v=24';
+import { PEOPLE } from './data.js?v=24';
 
 const SEA_KEY = 'deepward_sea_v1';
 const $ = (q) => document.querySelector(q);
@@ -233,8 +233,11 @@ function startSunrise() {
     <h1 class="e2">SUNRISE</h1>
     <p class="e3">“Thirty years. Not one letter.” —Tobb<br>“${esc(ORLA_END[1])}” —Orla</p>
     <p class="e3">${Math.max(1, Math.round(st.time / 60))} min at sea · ${st.bites} eel bites</p>
-    <p class="e4">Thanks for playing.</p>
-    <button id="sunrise-next" class="big">Back to the sea</button>`;
+    
+    <p class="e4">Up top, the frost is melting.</p>
+    <button id="sunrise-valley" class="big">Into the valley ☀</button>
+    <button id="sunrise-next" class="big ghost">Back to the sea</button>`;
   $('#sunrise-next').onclick = () => { ctx.sfx.click(); enter(); };
+  $('#sunrise-valley').onclick = () => { ctx.sfx.click(); leave(); ctx.enterValley(); };
   ctx.show('ending');
 }
