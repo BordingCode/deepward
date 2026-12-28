@@ -1,7 +1,7 @@
 // Mine generation. Same seed + options => same mine. Pure (no DOM).
 // opts: { heat, seams, lanterns, crates, start } — start = depth (m) the dive begins at.
-import { T, TILES, W, H, GROUND, MINE_DEPTH, SHAFT_X, LAYERS, GATES, VEINS, HEART_DEPTH, layerIndex, heatMods } from './data.js?v=12';
-import { RNG, noise2 } from './rng.js?v=12';
+import { T, TILES, W, H, GROUND, MINE_DEPTH, SHAFT_X, LAYERS, GATES, VEINS, HEART_DEPTH, layerIndex, heatMods } from './data.js?v=13';
+import { RNG, noise2 } from './rng.js?v=13';
 
 const ORE_TILE = { coal: T.COAL, copper: T.COPPER, iron: T.IRON, silver: T.SILVER, crystal: T.CRYSTAL, ember: T.EMBER, heart: T.HEARTSTONE };
 
@@ -108,6 +108,15 @@ export function generate(seed, opts = {}) {
   for (let tries = 0, n = 0; tries < 3000 && n < nCrate; tries++) {
     const x = rng.int(2, W - 3), d = rng.int(15, 194), y = GROUND + d;
     if (baseRock.has(at(x, y)) && !isGateRow(d)) { set(x, y, T.CRATE); n++; }
+  }
+
+  // one of Orla's pages, near its depth
+  if (opts.page != null) {
+    for (let tries = 0; tries < 400; tries++) {
+      const pd = opts.page + rng.int(-3, 3), x = rng.int(2, W - 3), y = GROUND + pd;
+      if (isGateRow(pd) || pd < 3 || pd > 194) continue;
+      if (baseRock.has(at(x, y))) { set(x, y, T.PAGE); break; }
+    }
   }
 
   // the Heart: a 3×3 glowing stone in a chamber at the very bottom

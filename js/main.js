@@ -1,19 +1,19 @@
 // Deepward — boot, input, loop, HUD and panels.
 import {
   TS, ORES, ORE_KEYS, TILES, BRANCHES, TREE, BOONS, TAGS, MILESTONES, JOURNAL, LAYERS, TIER_NAMES,
-  SMELT_RATE, HEAT_MAX, GROUND, layerIndex,
-} from './data.js?v=12';
+  SMELT_RATE, HEAT_MAX, GROUND, PEOPLE, PAGES, layerIndex,
+} from './data.js?v=13';
 import {
   createMeta, nodeState, buyNode, lvl, perks, startOptions, smelt, mergeMeta, affordableCount, boonPool, setHeat, canAfford,
-} from './meta.js?v=12';
+} from './meta.js?v=13';
 import {
   createRun, step, toggleRecall, packCount, depthOf, packFull, addOre, pickBoon, rerollOffer, makeOffer,
   serializeRun, deserializeRun, boonDef, SAVE_VERSION,
-} from './world.js?v=12';
-import { buildArt, buildSurface } from './art.js?v=12';
-import { nodeIcon } from './icons.js?v=12';
-import { createRenderer } from './render.js?v=12';
-import { sfx, unlockAudio, isMuted, setMuted } from './audio.js?v=12';
+} from './world.js?v=13';
+import { buildArt, buildSurface } from './art.js?v=13';
+import { nodeIcon, personIcon } from './icons.js?v=13';
+import { createRenderer } from './render.js?v=13';
+import { sfx, unlockAudio, isMuted, setMuted } from './audio.js?v=13';
 
 const SAVE_KEY = 'deepward_save_v5';
 const STEP = 1 / 60;
@@ -266,6 +266,7 @@ function handleEvents() {
       case 'no_boons': R.floater(w.player.x * TS + 8, w.player.y * TS - 10, '+8 s light', '#ffd27a'); break;
       case 'second_wind': sfx.recover(); R.flash = 0.8; R.flashCol = '255,240,180'; toast('Second wind! Go home!', 3000, true); break;
       case 'heart_hit': sfx.heartHit(); R.shake = 2; R.burst(wx, wy, ['#ff6a8a', '#ffc0d4', '#e02a5a'], 10, 80); break;
+      case 'page': sfx.mile(); R.floater(wx, wy - 6, "Orla's page!", '#f2e2b8', true); break;
       case 'heart_wake': sfx.tremor(); R.shake = 3; R.flash = 0.35; R.flashCol = '255,60,110'; break;
       case 'heart_beat': sfx.heartBeat(e.phase); R.shake = 2 + e.phase; R.flash = 0.15 + 0.08 * e.phase; R.flashCol = '255,40,90'; break;
       case 'heart_break': sfx.heartBreak(); R.flash = 1; R.flashCol = '255,230,240'; R.shake = 6; R.burst(wx, wy, ['#ff6a8a', '#ffc0d4', '#fff'], 60, 200); ; break;
@@ -322,6 +323,14 @@ function nearestBuy() {
   }
   return best;
 }
+// how far the story has come: deepest layer reached, 5 after the Heart
+export function storyStage(m) { return m.heartBroken ? 5 : layerIndex(m.stats.deepest); }
+function villagerHtml(fainted) {
+  const who = PEOPLE[meta.stats.runs % PEOPLE.length];
+  const lines = fainted ? who.faint : [who.lines[Math.min(storyStage(meta), who.lines.length - 1)]];
+  const line = lines[meta.stats.runs % lines.length];
+  return `<div class="say"><img src="${personIcon(who.id)}" alt=""><div><b>${esc(who.name)}</b><p>${esc(line)}</p></div></div>`;
+}
 function showSummary(e) {
   screen = 'summary';
   $('#toast').classList.remove('show');
@@ -353,6 +362,9 @@ function showSummary(e) {
       return `<div class="mile"><b>✓ ${esc(m.name)}</b>${BONUS_TEXT(m.bonus) ? `<span>Bonus: ${BONUS_TEXT(m.bonus)}</span>` : ''}<span>New journal page</span></div>`;
     }).join('');
   }
+  if (e.page != null) html += `<div class="page"><b>Orla's page ${e.page + 1}/${PAGES.length}</b><p>“${esc(PAGES[e.page].text)}”</p><span>— O.</span></div>`;
+  else if (e.pageLost) html += `<p class="gone">Orla's page was lost too.</p>`;
+  html += villagerHtml(e.kind === 'faint');
   const n = affordableCount(meta);
   if (n) html += `<p class="afford"><b>${n}</b> upgrade${n > 1 ? 's' : ''} ready</p>`;
   else {
@@ -474,6 +486,7 @@ const TIER_MUL_LOCAL = [1, 3, 9, 27, 81];
 function renderTown() {
   const miles = MILESTONES.map((m, i) => `<li class="${meta.miles[m.id] ? 'done' : ''}"><span>${meta.miles[m.id] ? '✓' : '○'}</span><div><b>${esc(m.name)}</b>${BONUS_TEXT(m.bonus) ? `<small>${BONUS_TEXT(m.bonus)}</small>` : ''}</div></li>`).join('');
   const pages = MILESTONES.map((m, i) => (meta.miles[m.id] ? `<details><summary>Page ${i + 1}</summary><p>${esc(JOURNAL[i])}</p></details>` : '')).join('');
+  const orla = PAGES.map((pg, i) => (meta.pages[i] ? `<details><summary>Page ${i + 1}</summary><p>“${esc(pg.text)}” — O.</p></details>` : '')).join('');
   let smelter = '';
   if (lvl(meta, 'smelter')) {
     smelter = `<h3>Smelter</h3><div class="smelt">${ORE_KEYS.slice(0, -1).map((k, i) =>
@@ -487,6 +500,7 @@ function renderTown() {
   const st = meta.stats;
   return `<h3>Milestones</h3><ul class="miles">${miles}</ul>
     ${pages ? `<h3>Mara's journal</h3><div class="journal">${pages}</div>` : ''}
+    ${orla ? `<h3>Orla's pages <small>${Object.keys(meta.pages).length}/${PAGES.length}</small></h3><div class="journal">${orla}</div>` : ''}
     ${smelter}${heat}
     <p class="stats">Deepest: <b>${st.deepest} m</b> · Dives: ${st.runs} · Fainted: ${st.faints} · Best haul: ${st.bestHaul} · Played: ${Math.round(st.playTime / 60)} min</p>`;
 }

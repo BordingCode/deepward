@@ -1,8 +1,8 @@
 // Deepward renderer: world -> low-res game canvas -> crisp upscale to the screen.
-import { T, TS, TILES, W, H, GROUND, SHAFT_X, TOO_HARD, layerIndex } from './data.js?v=12';
-import { art, tileKey, BASES } from './art.js?v=12';
-import { hash2 } from './rng.js?v=12';
-import { tileAt, digInfo } from './world.js?v=12';
+import { T, TS, TILES, W, H, GROUND, SHAFT_X, TOO_HARD, layerIndex } from './data.js?v=13';
+import { art, tileKey, BASES } from './art.js?v=13';
+import { hash2 } from './rng.js?v=13';
+import { tileAt, digInfo } from './world.js?v=13';
 
 const mk = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
 const UI_FONT = '700 {s}px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
@@ -110,6 +110,7 @@ export function createRenderer(screen) {
           g.drawImage(img, ax, ay, TS, TS, sx + ox, sy + oy, TS, TS);
           if (t === T.OIL) lights.push([sx + 8, sy + 8, 1.6]);
           if (t === T.CRATE) lights.push([sx + 8, sy + 8, 1.2 * flick(x, y, 4)]);
+          if (t === T.PAGE) lights.push([sx + 8, sy + 8, 1.5 * flick(x, y, 5)]);
           if (t === T.CRYSTAL || t === T.HEARTSTONE || t === T.EMBER) lights.push([sx + 8, sy + 8, 0.8]);
           if (y > GROUND && tileAt(w, x, y - 1) === T.AIR) { g.fillStyle = 'rgba(255,230,200,0.16)'; g.fillRect(sx, sy, TS, 1); }
           if (!TILES[tileAt(w, x, y + 1)].solid) { g.fillStyle = 'rgba(0,0,0,0.3)'; g.fillRect(sx, sy + TS - 2, TS, 2); }

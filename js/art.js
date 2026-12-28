@@ -1,6 +1,6 @@
 // Deepward pixel art, all generated in code at boot. 16×16 tiles, crisp scaling.
-import { T, TS, ORES, W, GROUND, SHAFT_X, TILES } from './data.js?v=12';
-import { RNG } from './rng.js?v=12';
+import { T, TS, ORES, W, GROUND, SHAFT_X, TILES } from './data.js?v=13';
+import { RNG } from './rng.js?v=13';
 
 const VARIANTS = 4;
 const mk = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
@@ -92,6 +92,14 @@ function tileSheet() {
         px(g, x + 3, y + 8, '#5a3a1e', 10, 1); px(g, x + 7, y + 4, '#5a3a1e', 2, 9);
         px(g, x + 7, y + 7, '#ffd24a', 2, 3); px(g, x + 3, y + 4, '#c08a4a', 10, 1);
       });
+      add(`page_${b}${v}`, (g, r, x, y) => {
+        rockTile(g, b, r, x, y);
+        // a rolled page tied with red string
+        px(g, x + 3, y + 5, '#3a2a20', 11, 7); px(g, x + 4, y + 5, '#f2e2b8', 9, 6);
+        px(g, x + 3, y + 6, '#d8c08a', 1, 4); px(g, x + 13, y + 6, '#d8c08a', 1, 4);
+        px(g, x + 5, y + 7, '#a08a60', 6, 1); px(g, x + 5, y + 9, '#a08a60', 5, 1);
+        px(g, x + 8, y + 5, '#c0403a', 1, 6); px(g, x + 4, y + 5, '#fffbe0', 9, 1);
+      });
       add(`gate_${b}${v}`, (g, r, x, y) => {
         speckle(g, EDGE, r, x, y);
         for (let k = 0; k < 16; k += 4) px(g, x, y + k + (v % 2) * 2, '#4a4060', TS, 1);
@@ -175,6 +183,7 @@ export function tileKey(t, base, v) {
     case T.CINDER: return `cinder${v}`;
     case T.OIL: return `oil_${base}${v}`;
     case T.CRATE: return `crate_${base}${v}`;
+    case T.PAGE: return `page_${base}${v}`;
     case T.LAVA: return `lava${v}`;
   }
   const ore = TILES[t] && TILES[t].ore;

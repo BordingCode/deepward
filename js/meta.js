@@ -1,8 +1,8 @@
 // Deepward — everything that survives between dives: the ore store, the upgrade web,
 // milestones, journal, Heat. Pure (no DOM).
 import {
-  ORE_KEYS, TREE, BOONS, MILESTONES, OIL_BASE, PACK_BASE, HEARTS, GAS_FUSE, SMELT_RATE, LAYERS, HEAT_MAX,
-} from './data.js?v=12';
+  PAGES, ORE_KEYS, TREE, BOONS, MILESTONES, OIL_BASE, PACK_BASE, HEARTS, GAS_FUSE, SMELT_RATE, LAYERS, HEAT_MAX,
+} from './data.js?v=13';
 
 export function createMeta() {
   return {
@@ -10,7 +10,7 @@ export function createMeta() {
     tree: {},                                                // node id -> level
     miles: {},                                               // milestone id -> true
     stats: { runs: 0, deepest: 0, mined: 0, faints: 0, oreLost: 0, streak: 0, bestHaul: 0, got: {}, buys: 0, playTime: 0 },
-    heartBroken: false, heat: 0, heatMax: 0, badges: {}, start: 0, endingSeen: false,
+    pages: {}, heartBroken: false, heat: 0, heatMax: 0, badges: {}, start: 0, endingSeen: false,
   };
 }
 export const lvl = (meta, id) => meta.tree[id] | 0;
@@ -109,5 +109,12 @@ export function mergeMeta(saved) {
   m.tree = Object.assign({}, saved.tree);
   m.miles = Object.assign({}, saved.miles);
   m.badges = Object.assign({}, saved.badges);
+  m.pages = Object.assign({}, saved.pages);
   return m;
+}
+
+// the next of Orla's pages still lying in the mine (index), or null
+export function nextPage(meta) {
+  const i = PAGES.findIndex((_, k) => !meta.pages[k]);
+  return i < 0 ? null : i;
 }

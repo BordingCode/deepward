@@ -7,11 +7,11 @@ import {
   T, TILES, ORES, W, H, GROUND, SHAFT_X, GATES, LAYERS, POWER_BASE, SPEED_BASE, TIER_MUL, TIER_NAMES,
   FALL_HURT, GRAVITY, MAX_FALL, WALK_TIME, CLIMB_DOWN_TIME, HOP_TIME, RECALL_BASE, RECALL_PER_M,
   CREAK_TIME, CHAIN_CREAK, LAVA_WARN, LAVA_TICK, LAVA_HURT_EVERY, TREMOR_GAP, TREMOR_WARN, HEART_DEPTH,
-  HEAT_MAX, BOONS, hardAt, layerIndex, heatMods,
-} from './data.js?v=12';
-import { generate } from './gen.js?v=12';
-import { RNG } from './rng.js?v=12';
-import { perks, boonPool, checkMilestones } from './meta.js?v=12';
+  HEAT_MAX, BOONS, PAGES, hardAt, layerIndex, heatMods,
+} from './data.js?v=13';
+import { generate } from './gen.js?v=13';
+import { RNG } from './rng.js?v=13';
+import { perks, boonPool, checkMilestones, nextPage } from './meta.js?v=13';
 
 export const SAVE_VERSION = 5;
 const DIRS = { left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1] };
@@ -23,10 +23,11 @@ export function createRun(meta, opts = {}) {
   const pk = perks(meta);
   const start = opts.start | 0;
   const heat = meta.heat | 0;
-  const g = generate(seed, { heat, seams: pk.seams, lanterns: pk.lanterns, crates: pk.crates, start });
+  const pageIdx = nextPage(meta);
+  const g = generate(seed, { heat, seams: pk.seams, lanterns: pk.lanterns, crates: pk.crates, start, page: pageIdx == null ? null : PAGES[pageIdx].d });
   const sy = start ? GROUND + start + 1 : GROUND - 1;
   const w = {
-    meta, seed, start, heat, hm: heatMods(heat), tiles: g.tiles, heartPos: g.heart, perks: pk,
+    meta, seed, start, heat, pageIdx, page: null, hm: heatMods(heat), tiles: g.tiles, heartPos: g.heart, perks: pk,
     rng: new RNG(seed ^ 0x5eed),
     boons: {}, offer: null, offerQueue: [], rerolls: pk.rerolls, picked: [],
     nextBoon: Math.floor(start / 10) * 10 + 10,
@@ -687,6 +688,7 @@ function breakTile(w, x, y, src) {
   // gas next to a freshly opened cell hears the lamp
   for (const [dx, dy] of [[0, -1], [-1, 0], [1, 0], [0, 1]]) if (tileAt(w, x + dx, y + dy) === T.GAS) igniteGas(w, x + dx, y + dy, w.perks.gasFuse);
   if (def.crate) makeOffer(w, 'crate');
+  if (def.page && w.pageIdx != null) { w.page = w.pageIdx; emit(w, 'page', { x, y }); }
   if (def.oil && bn(w, 'keg') && src !== 'keg') blast(w, x, y, 2, 'keg');
   if (ore && bn(w, 'chain') && src !== 'chain') {
     const stack = [[x, y]]; let left = 8;
@@ -798,8 +800,9 @@ function arriveHome(w, kind = 'home') {
     if (w.heat > 0) m.badges[w.heat] = true;
     m.heatMax = Math.min(HEAT_MAX, Math.max(m.heatMax, w.heat + 1));
   }
+  if (w.page != null) m.pages[w.page] = true;
   w.pack.slots = [];
-  w.done = { kind, count, haul, full, depth: p.deepest, rig, rec, boons: w.picked.slice(), heat: w.heat };
+  w.done = { kind, count, haul, full, depth: p.deepest, rig, rec, boons: w.picked.slice(), heat: w.heat, page: w.page };
   w.done.miles = checkMilestones(m, w.done);
   emit(w, kind === 'heart' ? 'ending' : 'home', w.done);
 }
@@ -819,7 +822,7 @@ export function faint(w, reason, extra = {}) {
   const rec = { deepest: p.deepest > m.stats.deepest };
   m.stats.runs++; m.stats.faints++; m.stats.oreLost += count; m.stats.streak = 0;
   m.stats.deepest = Math.max(m.stats.deepest, p.deepest);
-  w.done = { kind: 'faint', reason, count, depth: depthOf(p.y), deepest: p.deepest, rec, boons: w.picked.slice(), heat: w.heat, ...extra };
+  w.done = { kind: 'faint', reason, count, depth: depthOf(p.y), deepest: p.deepest, rec, boons: w.picked.slice(), heat: w.heat, pageLost: w.page != null, ...extra };
   w.done.miles = checkMilestones(m, w.done);
   w.pack.slots = [];
   emit(w, 'faint', w.done);
@@ -842,7 +845,7 @@ export function serializeRun(w) {
   }
   return {
     seed: w.seed, start: w.start, tiles: toB64(tiles), pack: w.pack.slots, dug: w.dug, boons: w.boons, picked: w.picked,
-    nextBoon: w.nextBoon, rerolls: w.rerolls, hardhat: w.hardhat, secondUsed: w.secondUsed, heartHp: w.heartHp,
+    nextBoon: w.nextBoon, rerolls: w.rerolls, page: w.page, hardhat: w.hardhat, secondUsed: w.secondUsed, heartHp: w.heartHp,
     offer: w.offer, offerQueue: w.offerQueue,
     player: { x: p.x, y: p.y, hearts: p.hearts, maxHearts: p.maxHearts, oil: p.oil, maxOil: p.maxOil, ember: p.ember, facing: p.facing, underground: p.underground, warned: p.warned, deepest: p.deepest },
   };
@@ -855,6 +858,7 @@ export function deserializeRun(meta, r) {
   w.dug = r.dug | 0;
   w.boons = r.boons || {}; w.picked = r.picked || [];
   w.nextBoon = r.nextBoon || w.nextBoon; w.rerolls = r.rerolls | 0; w.hardhat = r.hardhat | 0;
+  w.page = r.page ?? null;
   w.secondUsed = !!r.secondUsed; if (typeof r.heartHp === 'number') w.heartHp = r.heartHp;
   w.offer = r.offer || null; w.offerQueue = r.offerQueue || [];
   refresh(w);

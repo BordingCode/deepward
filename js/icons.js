@@ -1,10 +1,11 @@
 // Little 12×12 pixel icons for the upgrade tree. Drawn once, cached as data URLs.
-import { ORES } from './data.js?v=12';
+import { ORES } from './data.js?v=13';
 
 const PAL = {
   k: '#1a1210', w: '#fff6dc', g: '#c8d0d8', G: '#7a8490', b: '#9a6a38', B: '#5a3a1e',
   y: '#ffd23a', Y: '#c4921c', o: '#ff8a2a', r: '#e04848', R: '#8a2028', p: '#ff8ab8',
   c: '#8ae0ff', C: '#3a8ab8', n: '#6ac04a', N: '#3a7a2a', v: '#b08ae8',
+  s: '#f0b48a', S: '#c98a63', h: '#e8e4dc',
 };
 const I = {
   pick: ['..AAAAAAAA..', '.AAaaaaaaAA.', 'AAa..bb..aAA', 'Aa...bb...aA', 'A....bb....A', '.....bb.....', '.....bb.....', '.....bb.....', '.....bb.....', '.....BB.....'],
@@ -44,6 +45,11 @@ const I = {
   cards: ['.vv.oo.cc.nn', '.vv.oo.cc.nn', '.vv.oo.cc.nn', '.vv.oo.cc.nn', '.vv.oo.cc.nn', '.vv.oo.cc.nn', '.vv.oo.cc.nn'],
   sparkle: ['.....w......', '.....w......', '....ywy.....', '.wwyyyyyww..', '....ywy.....', '.....w....w.', '.....w...wyw', '..........w.', '..w.........', '.wyw........', '..w.........'],
   skull: ['...wwwwww...', '..wwwwwwww..', '.wwwwwwwwww.', '.wkkwwwwkkw.', '.wkkwwwwkkw.', '.wwwwkkwwww.', '..wwwwwwww..', '...wkwkwk...', '...wwwwww...'],
+  // villagers
+  tobb: ['....ssss....', '..ssssssss..', '.hskksskksh.', '.hsskssksssh', '.hssssssssh.', '..sssSSsss..', '..hhhhhhhh..', '.hhhhkkhhhh.', '.hhhhhhhhhh.', '..hhhhhhhh..', '...hhhhhh...', '....hhhh....'],
+  brann: ['...BBBBBB...', '..rrrrrrrr..', '..ssssssss..', '..skssssks..', '..ssssssss..', '..BsssSssB..', '..BBBBBBBB..', '..BBBrrBBB..', '..BBBBBBBB..', '...BBBBBB...', '....BBBB....'],
+  pip: ['..o.oooo.o..', '..oooooooo..', '.oossssssoo.', '..ssssssss..', '..skssssks..', '..sossssos..', '..ssssssss..', '...ssrrss...', '....ssss....', '...nnnnnn...', '..nnnnnnnn..', '..nnnnnnnn..'],
+  cat: ['.o........o.', '.oo......oo.', '.ooo....ooo.', '.oooooooooo.', '.onkoooonko.', '.oooooooooo.', '.ooooppoooo.', 'w.oooooooo.w', '.oooowwoooo.', '..oooooooo..', '...oooooo...'],
   gate: ['...GGGGGG...', '..GGkkkkGG..', '.GGkkkkkkGG.', '.GkkkyykkkG.', '.GkkyyyykkG.', '.GkkyyyykkG.', '.GkkyyyykkG.', '.GkkyyyykkG.', '.GGGGGGGGGG.'],
 };
 
@@ -72,9 +78,10 @@ function darken(hex, f = 0.62) {
 }
 
 const cache = {};
+export const personIcon = (id) => nodeIcon('@' + id);
 export function nodeIcon(id) {
   if (cache[id]) return cache[id];
-  const [name, acc = '#ffb84a'] = MAP[id] || ['star'];
+  const [name, acc = '#ffb84a'] = id[0] === '@' ? [id.slice(1)] : MAP[id] || ['star'];
   const rows = I[name];
   const cv = document.createElement('canvas'); cv.width = 12; cv.height = 12;
   const g = cv.getContext('2d');

@@ -356,3 +356,23 @@ test('the Heart wakes in its chamber and drops roof rock above you', () => {
   assert.ok(beats >= 2, 'beats ' + beats);
   assert.ok(drops >= 2, 'drops ' + drops);
 });
+
+test("Orla's next page lies in the mine and is kept only if you get home", () => {
+  const m = createMeta();
+  const w = createRun(m, { seed: 5 });
+  const at = [...w.tiles].findIndex((t) => t === T.PAGE);
+  assert.ok(at > 0, 'a page is placed');
+  const x = at % W, y = Math.floor(at / W);
+  assert.ok(Math.abs(y - GROUND - 22) <= 3);
+  // break it from above
+  const p = w.player; p.x = p.rx = x; p.y = p.ry = y - 1; p.underground = true;
+  w.tiles[idx(x, y + 1)] = T.STONE;
+  for (let i = 0; i < 600 && tileAt(w, x, y) === T.PAGE; i++) { step(w, 1 / 60, 'down'); }
+  assert.equal(w.page, 0);
+  toggleRecall(w);
+  for (let i = 0; i < 60 * 20 && !w.done; i++) step(w, 1 / 60, null);
+  assert.equal(w.done.kind, 'home');
+  assert.ok(m.pages[0]);
+  const w2 = createRun(m, { seed: 6 });
+  assert.equal(w2.pageIdx, 1);
+});

@@ -15,7 +15,7 @@ export const T = {
   AIR: 0, DIRT: 1, GRASS: 2, CLAY: 3, GRAVEL: 4, STONE: 5, GRANITE: 6, BOULDER: 7,
   CRYS: 8, QUARTZ: 9, SHARDS: 10, BASALT: 11, OBSID: 12, CINDER: 13, HROCK: 14, VEIN: 15,
   GATE: 16, EDGE: 17, BEDROCK: 18, OIL: 19, LANTERN: 20, CRATE: 21, GAS: 22, LAVA: 23, HEART: 24,
-  COAL: 25, COPPER: 26, IRON: 27, SILVER: 28, CRYSTAL: 29, EMBER: 30, HEARTSTONE: 31,
+  COAL: 25, COPPER: 26, IRON: 27, SILVER: 28, CRYSTAL: 29, EMBER: 30, HEARTSTONE: 31, PAGE: 32,
 };
 
 export const ORES = {
@@ -54,6 +54,7 @@ tile(T.BEDROCK, { name: 'bedrock', dig: false });
 tile(T.OIL,     { name: 'oil pocket', hp: 1.5, mat: 'soft', oil: 22 });
 tile(T.LANTERN, { name: 'lost lantern', solid: false, oil: 14 });
 tile(T.CRATE,   { name: 'relic crate', hp: 3, mat: 'wood', crate: true });
+tile(T.PAGE,    { name: "Orla's page", hp: 1.5, mat: 'wood', page: true });
 tile(T.GAS,     { name: 'gas', solid: false, gas: true });
 tile(T.LAVA,    { name: 'lava', solid: false, lava: true });
 tile(T.HEART,   { name: 'the Heart', hp: 60, mat: 'glass', heart: true });
@@ -301,3 +302,54 @@ export const heatMods = (h) => ({
   hazards: 1 + 0.3 * h,     // more gravel, gas, lava
   ore: 1 + 0.15 * h,        // ...but more ore
 });
+
+// ---------- story: villagers + Orla's lost pages ----------
+// After every dive one villager says ONE short line. Lines follow how deep you've been
+// (stage 0-4 = deepest layer, 5 = after the Heart, 6-7 = the deep layers). Keep them short and dry.
+export const PEOPLE = [
+  { id: 'tobb', name: 'Old Tobb', lines: [
+    'Dig down. Come back up. Forty years, that is all mining is.',
+    'The Stone. We called it the Ouch Layer.',
+    "Crystal caves. Don't lick the walls. I won't say why.",
+    'Magma. I went once. My eyebrows never came back.',
+    'My sister Orla went for the Heart. Stubborn. Like you.',
+    "Fine. You did it. I'm not crying. It's the light.",
+    'Below the Heart? Orla always said there was more down.',
+    'If you see her lamp down there... bring it home.',
+  ], faint: ['Lost the pack? Happens. Mostly to you.', 'You look like a dropped pie.'] },
+  { id: 'brann', name: 'Brann the smith', lines: [
+    "Bring me ore, I'll make it sharp. More ore, sharper.",
+    'Iron! Finally something worth hitting.',
+    'Crystal edges. Pretty and mean. Like my sister.',
+    'Emberstone keeps the forge warm all night. My feet thank you.',
+    "A pick for the Heart. I've waited my whole life to make that one.",
+    'Everyone wants lamps now. I miss when it was just picks.',
+    'Ore that hums? Put it on the bench. Slowly.',
+    'Whatever is down there, hit it twice.',
+  ], faint: ['A pick is only as good as the one who comes home with it.', 'Ore is not going to dig itself.'] },
+  { id: 'pip', name: 'Pip', lines: [
+    'Did you find the light yet?',
+    'Is there a dragon down there? Can I have it?',
+    'I found a crystal in my soup. Mum says it is salt.',
+    'Can you bring me a lava? A small one.',
+    'Is the Heart bigger than a house? Bigger than TWO houses?',
+    'I can read under my blanket now! All night!',
+    'Biscuit keeps going down the shaft. Is that allowed?',
+    'Say hi to the bottom from me.',
+  ], faint: ['You smell like smoke.', 'Did you fall over? I fall over too.'] },
+  { id: 'cat', name: 'Biscuit', lines: ['Mrrp.', 'Mrrp.', 'Mrrp?', 'Mrrp. (She sits on your warm emberstone.)', 'Mrrp.', 'Purr.', 'Mrrp. (Her paws are dusty.)', 'Mrrp.'],
+    faint: ['Mrrp.'] },
+];
+
+// Orla's pages lie in the mine, one per dive at most, at about this depth (m).
+export const PAGES = [
+  { d: 22,  text: 'Coal, copper, mud in my boots. Tobb says I am mad. Tobb says that about soup.' },
+  { d: 55,  text: 'The boulders down here are rude. One sat on my lunch.' },
+  { d: 74,  text: 'If you are reading this, you dig like me. Mind your lamp.' },
+  { d: 96,  text: 'The crystals all hum one note. Low. Like something asleep.' },
+  { d: 114, text: 'Gas took my eyebrows. Tobb will laugh. Let him.' },
+  { d: 136, text: 'Too hot for a coat. Too deep to go back for one.' },
+  { d: 155, text: 'The rock beats down here. I am almost sure.' },
+  { d: 176, text: 'I found it. A red stone as big as a cottage. It will not break.' },
+  { d: 190, text: 'It is not the light. It is a lid. Something under it is still warm.' },
+];
