@@ -1,21 +1,22 @@
 // Mine generation. Same seed + options => same mine. Pure (no DOM).
-// opts: { heat, seams, lanterns, crates, start } — start = depth (m) the dive begins at.
-import { T, TILES, W, H, GROUND, MINE_DEPTH, SHAFT_X, LAYERS, GATES, VEINS, HEART_DEPTH, layerIndex, heatMods } from './data.js?v=13';
-import { RNG, noise2 } from './rng.js?v=13';
+// opts: { heat, seams, lanterns, crates, start, page, camp, deep }  deep = the Heart is broken: the mine goes on below it. — start = depth (m) the dive begins at.
+import { T, TILES, W, H, GROUND, MINE_DEPTH, BASE_DEPTH, SHAFT_X, LAYERS, GATES, VEINS, HEART_DEPTH, LAMP_DEPTH, layerIndex, heatMods } from './data.js?v=14';
+import { RNG, noise2 } from './rng.js?v=14';
 
 const ORE_TILE = { coal: T.COAL, copper: T.COPPER, iron: T.IRON, silver: T.SILVER, crystal: T.CRYSTAL, ember: T.EMBER, heart: T.HEARTSTONE };
 
 export function generate(seed, opts = {}) {
   const heat = opts.heat | 0, hm = heatMods(heat);
+  const deep = !!opts.deep, bottom = deep ? MINE_DEPTH : BASE_DEPTH;
   const tiles = new Uint8Array(W * H);
   const rng = new RNG(seed);
   const at = (x, y) => (x < 0 || x >= W || y < 0 || y >= H ? T.EDGE : tiles[y * W + x]);
-  const inMine = (x, y) => x > 0 && x < W - 1 && y > GROUND && y < GROUND + MINE_DEPTH;
+  const inMine = (x, y) => x > 0 && x < W - 1 && y > GROUND && y < GROUND + bottom;
   const set = (x, y, t) => { if (inMine(x, y)) tiles[y * W + x] = t; };
   const solid = (x, y) => TILES[at(x, y)].solid;
-  const isGateRow = (d) => GATES.some((g) => d === g || d === g + 1);
+  const isGateRow = (d) => GATES.some((g) => g < bottom - 2 && (d === g || d === g + 1));
   const baseRock = new Set(LAYERS.map((l) => l.rock).concat(LAYERS.map((l) => l.hard)));
-  const caveCut = [0.71, 0.69, 0.645, 0.67, 0.68];
+  const caveCut = [0.71, 0.69, 0.645, 0.67, 0.68, 0.6, 0.67]; // the Hollow has huge caves
 
   for (let y = 0; y < H; y++) {
     for (let x = 0; x < W; x++) {
@@ -23,7 +24,7 @@ export function generate(seed, opts = {}) {
       let t;
       if (y < GROUND) t = T.AIR;
       else if (x === 0 || x === W - 1) t = T.EDGE;
-      else if (d >= MINE_DEPTH) t = T.BEDROCK;
+      else if (d >= bottom) t = T.BEDROCK;
       else if (d === 0) t = T.GRASS;
       else if (isGateRow(d)) t = T.GATE;
       else {
@@ -48,6 +49,7 @@ export function generate(seed, opts = {}) {
   // ore veins: random walks through plain rock
   const oreMul = (1 + 0.15 * (opts.seams | 0)) * hm.ore;
   for (const v of VEINS) {
+    if (v.from >= bottom) continue;
     const count = Math.round(v.count * oreMul);
     for (let i = 0; i < count; i++) {
       let x = rng.int(1, W - 2), y = GROUND + rng.int(v.from, v.to);
@@ -63,7 +65,8 @@ export function generate(seed, opts = {}) {
 
   // jackpot pockets: a rich clump of ore with loose rock stacked on top (a gravity puzzle)
   for (let i = 0; i < 16; i++) {
-    const x = rng.int(3, W - 5), d = rng.int(10, 194), y = GROUND + d;
+    const x = rng.int(3, W - 5), d = rng.int(10, bottom - 12), y = GROUND + d;
+    if (Math.abs(d - HEART_DEPTH) < 7) continue;
     if ([-2, -1, 0, 1].some((k) => isGateRow(d + k))) continue;
     const L = LAYERS[layerIndex(d)];
     const ore = ORE_TILE[L.ores[L.ores.length - 1]];
@@ -91,27 +94,27 @@ export function generate(seed, opts = {}) {
   }
 
   // oil pockets: glowing seams to route toward (about 10 per layer)
-  for (let i = 0; i < 52; i++) {
-    const x = rng.int(1, W - 2), y = GROUND + rng.int(5, 200);
+  for (let i = 0; i < (deep ? 70 : 52); i++) {
+    const x = rng.int(1, W - 2), y = GROUND + rng.int(5, bottom - 2);
     if (baseRock.has(at(x, y))) set(x, y, T.OIL);
   }
 
   // lost lanterns on cave floors
-  const nLant = 14 + 3 * (opts.lanterns | 0);
+  const nLant = (deep ? 18 : 14) + 3 * (opts.lanterns | 0);
   for (let tries = 0, n = 0; tries < 3000 && n < nLant; tries++) {
-    const x = rng.int(2, W - 3), y = GROUND + rng.int(14, 199);
+    const x = rng.int(2, W - 3), y = GROUND + rng.int(14, bottom - 3);
     if (at(x, y) === T.AIR && solid(x, y + 1) && !TILES[at(x, y + 1)].loose) { set(x, y, T.LANTERN); n++; }
   }
 
   // relic crates (each holds a boon)
   const nCrate = 2 + 3 * (opts.crates | 0);
   for (let tries = 0, n = 0; tries < 3000 && n < nCrate; tries++) {
-    const x = rng.int(2, W - 3), d = rng.int(15, 194), y = GROUND + d;
+    const x = rng.int(2, W - 3), d = rng.int(15, bottom - 8), y = GROUND + d;
     if (baseRock.has(at(x, y)) && !isGateRow(d)) { set(x, y, T.CRATE); n++; }
   }
 
   // one of Orla's pages, near its depth
-  if (opts.page != null) {
+  if (opts.page != null && !opts.camp) {
     for (let tries = 0; tries < 400; tries++) {
       const pd = opts.page + rng.int(-3, 3), x = rng.int(2, W - 3), y = GROUND + pd;
       if (isGateRow(pd) || pd < 3 || pd > 194) continue;
@@ -122,9 +125,23 @@ export function generate(seed, opts = {}) {
   // the Heart: a 3×3 glowing stone in a chamber at the very bottom
   const hx = rng.int(8, W - 9), hy = GROUND + HEART_DEPTH;
   for (let y = hy - 4; y <= hy + 2; y++) for (let x = hx - 5; x <= hx + 5; x++) set(x, y, T.AIR);
-  for (let x = hx - 6; x <= hx + 6; x++) for (let y = hy + 3; y <= hy + 4; y++) set(x, y, T.VEIN); // floor
-  for (let dy = 0; dy < 3; dy++) for (let dx = -1; dx <= 1; dx++) set(hx + dx, hy + dy, T.HEART);
-  set(hx - 4, hy + 2, T.LANTERN); // someone else's lamp, left long ago
+  for (let x = hx - 6; x <= hx + 6; x++) for (let y = hy + 3; y <= hy + (deep ? 3 : 4); y++) set(x, y, T.VEIN); // floor
+  if (!deep) {
+    for (let dy = 0; dy < 3; dy++) for (let dx = -1; dx <= 1; dx++) set(hx + dx, hy + dy, T.HEART);
+    set(hx - 4, hy + 2, T.LANTERN); // someone else's lamp, left long ago
+  }
+
+  // the First Lamp: a cold 3×3 lamp in a chamber at the very bottom, with Orla's camp beside it
+  let lamp = null;
+  if (deep) {
+    const lx = rng.int(8, W - 9), ly = GROUND + LAMP_DEPTH;
+    for (let y = ly - 4; y <= ly + 2; y++) for (let x = lx - 6; x <= lx + 6; x++) set(x, y, T.AIR);
+    for (let x = lx - 7; x <= lx + 7; x++) for (let y = ly + 3; y <= ly + 4; y++) set(x, y, T.SHALE);
+    for (let dy = 0; dy < 3; dy++) for (let dx = -1; dx <= 1; dx++) set(lx + dx, ly + dy, T.FIRSTLAMP);
+    set(lx - 5, ly + 2, T.LANTERN);                 // Orla's lamp
+    if (opts.camp) set(lx + 5, ly + 2, T.PAGE);     // her last page
+    lamp = { x: lx, y: ly };
+  }
 
   // a friendly first seam beside the shaft, so the first dig pays
   set(SHAFT_X + 1, GROUND + 3, T.COAL);
@@ -156,5 +173,5 @@ export function generate(seed, opts = {}) {
       if (t === T.LAVA && !solid(x, y + 1) && at(x, y + 1) !== T.LAVA) tiles[y * W + x] = T.AIR;
     }
   }
-  return { tiles, heart: { x: hx, y: hy } };
+  return { tiles, heart: { x: hx, y: hy }, lamp };
 }

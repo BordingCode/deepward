@@ -2,7 +2,7 @@
 // milestones, journal, Heat. Pure (no DOM).
 import {
   PAGES, ORE_KEYS, TREE, BOONS, MILESTONES, OIL_BASE, PACK_BASE, HEARTS, GAS_FUSE, SMELT_RATE, LAYERS, HEAT_MAX,
-} from './data.js?v=13';
+} from './data.js?v=14';
 
 export function createMeta() {
   return {
@@ -10,7 +10,7 @@ export function createMeta() {
     tree: {},                                                // node id -> level
     miles: {},                                               // milestone id -> true
     stats: { runs: 0, deepest: 0, mined: 0, faints: 0, oreLost: 0, streak: 0, bestHaul: 0, got: {}, buys: 0, playTime: 0 },
-    pages: {}, heartBroken: false, heat: 0, heatMax: 0, badges: {}, start: 0, endingSeen: false,
+    pages: {}, heartBroken: false, lampLit: false, heat: 0, heatMax: 0, badges: {}, start: 0, endingSeen: false,
   };
 }
 export const lvl = (meta, id) => meta.tree[id] | 0;
@@ -22,6 +22,7 @@ export function nodeState(meta, id) {
   const cost = n.costs[l];
   if (cost === undefined) return { state: 'max', level: l, max: n.costs.length };
   const needs = [];
+  if (n.after === 'heart' && !meta.heartBroken) return { state: 'locked', level: l, cost, needs: 'Break the Heart', max: n.costs.length };
   if (n.req && lvl(meta, n.req) < (n.reqLv || 1)) needs.push(nodeDef(n.req).name + ((n.reqLv || 1) > 1 ? ` level ${n.reqLv}` : ''));
   if (n.req2 && lvl(meta, n.req2) < 1) needs.push(nodeDef(n.req2).name);
   if (needs.length) return { state: 'locked', level: l, cost, needs: needs.join(' + '), max: n.costs.length };
@@ -57,8 +58,8 @@ export function perks(meta) {
   const L = (id) => lvl(meta, id);
   const mb = mileBonus(meta);
   return {
-    tier: L('head1') + L('head2') + L('head3') + L('head4'),
-    powerMul: (1 + 0.25 * (L('sharp1') + L('sharp2') + L('sharp3') + L('sharp4'))) * (1 + mb.power),
+    tier: L('head1') + L('head2') + L('head3') + L('head4') + L('head5') + L('head6'),
+    powerMul: (1 + 0.25 * (L('sharp1') + L('sharp2') + L('sharp3') + L('sharp4') + L('sharp5'))) * (1 + mb.power),
     speedMul: (1 + 0.12 * (L('swing1') + L('swing2'))) * (1 + mb.speed),
     crit: 0.06 * L('crit'), critMul: 3 + L('weak'), opening: L('opening'),
     oreSoft: 1 - 0.2 * L('splitter'), heartMul: L('heartbreaker') ? 3 : 1,
@@ -68,10 +69,10 @@ export function perks(meta) {
     heatShield: L('shield') > 0, lanterns: L('trail'),
     packMax: PACK_BASE + 4 * L('pockets') + 8 * L('sacks') + 12 * L('bag') + mb.pack,
     double: 0.06 * L('lucky'), seams: L('seams'), magnet: 0.2 * L('magnet'), rig: L('rig'),
-    hearts: HEARTS + L('coat') + L('charm'), fallBonus: L('boots'), helmet: L('helmet'),
+    hearts: HEARTS + L('coat') + L('charm'), fallBonus: L('boots') + 2 * L('cloak'), helmet: L('helmet'), lens: L('lens'),
     recallMul: Math.max(0.2, 1 - 0.15 * L('beacon')), hop2: L('spikes') > 0, kit: L('kit') > 0,
     firewalk: L('firewalk') > 0, sense: L('sense') > 0,
-    way: L('way4') ? 4 : L('way3') ? 3 : L('way2') ? 2 : L('way1') ? 1 : 0,
+    way: L('way6') ? 6 : L('way5') ? 5 : L('way4') ? 4 : L('way3') ? 3 : L('way2') ? 2 : L('way1') ? 1 : 0,
     rerolls: L('reroll'), cards: 3 + L('wide'), blessed: L('blessed') > 0, crates: L('relic'),
     altar: L('altar') > 0, gateBoon: L('gateboon') > 0,
   };
@@ -116,5 +117,6 @@ export function mergeMeta(saved) {
 // the next of Orla's pages still lying in the mine (index), or null
 export function nextPage(meta) {
   const i = PAGES.findIndex((_, k) => !meta.pages[k]);
-  return i < 0 ? null : i;
+  if (i < 0 || (PAGES[i].after === 'heart' && !meta.heartBroken)) return null;
+  return i;
 }

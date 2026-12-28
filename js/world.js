@@ -7,11 +7,11 @@ import {
   T, TILES, ORES, W, H, GROUND, SHAFT_X, GATES, LAYERS, POWER_BASE, SPEED_BASE, TIER_MUL, TIER_NAMES,
   FALL_HURT, GRAVITY, MAX_FALL, WALK_TIME, CLIMB_DOWN_TIME, HOP_TIME, RECALL_BASE, RECALL_PER_M,
   CREAK_TIME, CHAIN_CREAK, LAVA_WARN, LAVA_TICK, LAVA_HURT_EVERY, TREMOR_GAP, TREMOR_WARN, HEART_DEPTH,
-  HEAT_MAX, BOONS, PAGES, hardAt, layerIndex, heatMods,
-} from './data.js?v=13';
-import { generate } from './gen.js?v=13';
-import { RNG } from './rng.js?v=13';
-import { perks, boonPool, checkMilestones, nextPage } from './meta.js?v=13';
+  HEAT_MAX, BOONS, PAGES, LAMP_NEED, DARK_DRAIN, DARK_LIGHT, hardAt, layerIndex, heatMods,
+} from './data.js?v=14';
+import { generate } from './gen.js?v=14';
+import { RNG } from './rng.js?v=14';
+import { perks, boonPool, checkMilestones, nextPage } from './meta.js?v=14';
 
 export const SAVE_VERSION = 5;
 const DIRS = { left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1] };
@@ -24,10 +24,14 @@ export function createRun(meta, opts = {}) {
   const start = opts.start | 0;
   const heat = meta.heat | 0;
   const pageIdx = nextPage(meta);
-  const g = generate(seed, { heat, seams: pk.seams, lanterns: pk.lanterns, crates: pk.crates, start, page: pageIdx == null ? null : PAGES[pageIdx].d });
+  const deep = !!meta.heartBroken;
+  const g = generate(seed, {
+    heat, seams: pk.seams, lanterns: pk.lanterns, crates: pk.crates, start, deep,
+    page: pageIdx == null ? null : PAGES[pageIdx].d, camp: pageIdx != null && !!PAGES[pageIdx].camp,
+  });
   const sy = start ? GROUND + start + 1 : GROUND - 1;
   const w = {
-    meta, seed, start, heat, pageIdx, page: null, hm: heatMods(heat), tiles: g.tiles, heartPos: g.heart, perks: pk,
+    meta, seed, start, heat, pageIdx, page: null, deep, lampPos: g.lamp, fed: 0, hm: heatMods(heat), tiles: g.tiles, heartPos: g.heart, perks: pk,
     rng: new RNG(seed ^ 0x5eed),
     boons: {}, offer: null, offerQueue: [], rerolls: pk.rerolls, picked: [],
     nextBoon: Math.floor(start / 10) * 10 + 10,
@@ -167,6 +171,7 @@ export function digInfo(w, x, y) {
   const t = tileAt(w, x, y), def = TILES[t];
   if (!def.solid) return { ok: false, why: 'air', tile: t };
   if (def.dig === false) return { ok: false, why: t === T.BEDROCK ? 'bottom' : 'edge', tile: t };
+  if (def.firstLamp) return { ok: true, tile: t, hp: LAMP_NEED - w.fed, max: LAMP_NEED, hits: LAMP_NEED - w.fed, lamp: true };
   const need = def.gate ? gateTier(y - GROUND) : 0;
   if (need > w.s.tier) return { ok: false, why: 'gate', tile: t, need, needName: TIER_NAMES[need] };
   const max = tileHp(w, x, y);
@@ -263,7 +268,7 @@ function updateRocks(w, dt) {
     while (r.fy >= r.y + 1) {
       if (isSolid(w, r.x, r.y + 1)) {
         // Avalanche: the rock smashes the block it lands on, once
-        if (bn(w, 'avalanche') && !r.smashed && digInfo(w, r.x, r.y + 1).ok && !TILES[tileAt(w, r.x, r.y + 1)].heart) {
+        if (bn(w, 'avalanche') && !r.smashed && digInfo(w, r.x, r.y + 1).ok && !TILES[tileAt(w, r.x, r.y + 1)].heart && !TILES[tileAt(w, r.x, r.y + 1)].firstLamp) {
           r.smashed = true; breakTile(w, r.x, r.y + 1, 'avalanche'); continue;
         }
         landed = true; break;
@@ -391,7 +396,7 @@ function updateHeat(w, dt) {
 // ---------- tremors (the Heart layer) ----------
 function updateTremor(w, dt) {
   const p = w.player;
-  if (p.y - GROUND < 162 || w.done) return;
+  if (p.y - GROUND < 162 || p.y - GROUND >= 200 || w.done) return;
   const tr = w.tremor;
   if (tr.warn > 0) {
     tr.warn -= dt;
@@ -418,6 +423,10 @@ function updateTremor(w, dt) {
   if (tr.t <= 0) { tr.warn = TREMOR_WARN + (w.perks.sense ? 1 : 0); emit(w, 'tremor_warn'); }
 }
 
+// ---------- the Dark: below 242 m the lamp burns faster and lights less ----------
+export const inDark = (w) => w.player.underground && w.player.y - GROUND >= 242;
+export const lampRadiusCut = (w) => (inDark(w) ? DARK_LIGHT + w.perks.lens : Infinity);
+
 // ---------- the Heart fights back ----------
 // Once you are in its chamber it beats: each beat shakes rock loose from the chamber roof,
 // one piece right above you (it creaks first, so you can step aside). Below 2/3 it also drinks
@@ -425,7 +434,7 @@ function updateTremor(w, dt) {
 export const heartPhase = (w) => (w.heartHp > w.heartMax * 0.66 ? 1 : w.heartHp > w.heartMax * 0.33 ? 2 : 3);
 function updateHeartBoss(w, dt) {
   const p = w.player, hp = w.heartPos, hb = w.hb;
-  if (w.done || p.state === 'ending' || w.heartHp <= 0) return;
+  if (w.deep || w.done || p.state === 'ending' || w.heartHp <= 0) return;
   if (!hb.awake) {
     const near = Math.abs(p.x - hp.x) <= 6 && p.y >= hp.y - 4 && p.y <= hp.y + 2;
     if (!near && w.heartHp >= w.heartMax) return;
@@ -455,7 +464,7 @@ export function recallTime(w, y = w.player.y) {
   return (RECALL_BASE + RECALL_PER_M * depthOf(y)) * w.s.recallMul;
 }
 function updateHome(w) {
-  w.home.rate = w.s.drain * (w.nearLava && !w.perks.heatShield ? 1.5 : 1) * (w.hb.awake && heartPhase(w) >= 2 ? 1.3 : 1);
+  w.home.rate = w.s.drain * (inDark(w) ? DARK_DRAIN : 1) * (w.nearLava && !w.perks.heatShield ? 1.5 : 1) * (w.hb.awake && heartPhase(w) >= 2 ? 1.3 : 1);
   w.home.time = recallTime(w);
   w.home.needed = w.home.time * w.home.rate * 1.1 + 1;
 }
@@ -479,7 +488,7 @@ export function step(w, dt, dir) {
 
   if (p.state === 'ending') {
     w.endT -= dt;
-    if (w.endT <= 0) arriveHome(w, 'heart');
+    if (w.endT <= 0) arriveHome(w, w.fed >= LAMP_NEED ? 'lamp' : 'heart');
     return;
   }
 
@@ -654,6 +663,7 @@ export function damageTile(w, x, y, dmg, src) {
   const info = digInfo(w, x, y);
   if (!info.ok) return false;
   const def = TILES[info.tile];
+  if (def.firstLamp) return feedLamp(w);
   if (def.heart) {
     w.heartHp -= dmg;
     emit(w, 'heart_hit', { x, y, left: w.heartHp / w.heartMax });
@@ -683,6 +693,7 @@ function breakTile(w, x, y, src) {
     kept = addOre(w, ore, n);
   }
   if (def.oil) oil = addOil(w, def.oil * w.s.oilMul);
+  if (def.oilGive) oil += addOil(w, def.oilGive);
   emit(w, 'dug', { x, y, tile: t, ore, n: kept, lost: n - kept, oil, src });
   if (ore && kept < n) nag(w, 'pack_full', {}, 2);
   // gas next to a freshly opened cell hears the lamp
@@ -715,7 +726,7 @@ export function blast(w, cx, cy, r, src) {
   for (let y = cy - r; y <= cy + r; y++) for (let x = cx - r; x <= cx + r; x++) {
     const t = tileAt(w, x, y);
     if (t === T.GAS) { igniteGas(w, x, y, 0.15); continue; }
-    if (!TILES[t].solid || TILES[t].heart) continue;
+    if (!TILES[t].solid || TILES[t].heart || TILES[t].firstLamp) continue;
     if (damageTile(w, x, y, dmg, 'blast')) broke++;
   }
   if (broke && bn(w, 'fireworks')) addOil(w, 0.5 * broke);
@@ -732,6 +743,21 @@ function updateMagnet(w, dt) {
   for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
     if (TILES[tileAt(w, p.x + dx, p.y + dy)].ore) { damageTile(w, p.x + dx, p.y + dy, w.s.power, 'magnet'); emit(w, 'magnet', { x: p.x + dx, y: p.y + dy }); return; }
   }
+}
+
+// The First Lamp eats one sunstone from your pack per hit. LAMP_NEED of them light it.
+function feedLamp(w) {
+  const slot = w.pack.slots.find((s) => s.ore === 'sun' && s.n > 0);
+  if (!slot) { nag(w, 'lamp_hungry', {}, 2.5); const p = w.player; p.state = 'idle'; p.dig = null; return false; }
+  slot.n--; if (!slot.n) w.pack.slots.splice(w.pack.slots.indexOf(slot), 1);
+  w.fed++;
+  const { x, y } = w.lampPos;
+  emit(w, 'lamp_feed', { x, y: y + 1, left: LAMP_NEED - w.fed });
+  if (w.fed < LAMP_NEED) return false;
+  const p = w.player;
+  p.state = 'ending'; p.dig = null; w.endT = 3.5;
+  emit(w, 'lamp_lit', { x, y: y + 1 });
+  return true;
 }
 
 function breakHeart(w) {
@@ -757,6 +783,9 @@ function enterTile(w) {
     p.deepest = dep;
   }
   while (p.deepest >= w.nextBoon) { w.nextBoon += 10; makeOffer(w, 'depth'); }
+  if (w.lampPos && !w.catSeen && Math.abs(p.x - (w.lampPos.x + 3)) <= 2 && Math.abs(p.y - (w.lampPos.y + 2)) <= 1) {
+    w.catSeen = true; emit(w, 'cat', { x: w.lampPos.x + 3, y: w.lampPos.y + 2 });
+  }
   if (p.y >= 0 && tileAt(w, p.x, p.y) === T.LANTERN) {
     w.tiles[idx(p.x, p.y)] = T.AIR;
     const got = addOil(w, TILES[T.LANTERN].oil * w.s.oilMul);
@@ -773,7 +802,7 @@ function teleportHome(w) {
   arriveHome(w);
 }
 
-const RIG_ORE = ['copper', 'silver', 'crystal', 'ember', 'heart'];
+const RIG_ORE = ['copper', 'silver', 'crystal', 'ember', 'heart', 'root', 'sun'];
 function arriveHome(w, kind = 'home') {
   const p = w.player, m = w.meta;
   p.state = 'home'; p.underground = false; p.recall = 0;
@@ -795,8 +824,8 @@ function arriveHome(w, kind = 'home') {
     m.ore[ore] = (m.ore[ore] | 0) + n;
     rig = { ore, n };
   }
-  if (kind === 'heart') {
-    m.heartBroken = true;
+  if (kind === 'heart' || kind === 'lamp') {
+    if (kind === 'heart') m.heartBroken = true; else m.lampLit = true;
     if (w.heat > 0) m.badges[w.heat] = true;
     m.heatMax = Math.min(HEAT_MAX, Math.max(m.heatMax, w.heat + 1));
   }
@@ -804,7 +833,7 @@ function arriveHome(w, kind = 'home') {
   w.pack.slots = [];
   w.done = { kind, count, haul, full, depth: p.deepest, rig, rec, boons: w.picked.slice(), heat: w.heat, page: w.page };
   w.done.miles = checkMilestones(m, w.done);
-  emit(w, kind === 'heart' ? 'ending' : 'home', w.done);
+  emit(w, kind === 'heart' || kind === 'lamp' ? 'ending' : 'home', w.done);
 }
 
 export function faint(w, reason, extra = {}) {
@@ -845,7 +874,7 @@ export function serializeRun(w) {
   }
   return {
     seed: w.seed, start: w.start, tiles: toB64(tiles), pack: w.pack.slots, dug: w.dug, boons: w.boons, picked: w.picked,
-    nextBoon: w.nextBoon, rerolls: w.rerolls, page: w.page, hardhat: w.hardhat, secondUsed: w.secondUsed, heartHp: w.heartHp,
+    nextBoon: w.nextBoon, rerolls: w.rerolls, page: w.page, fed: w.fed, hardhat: w.hardhat, secondUsed: w.secondUsed, heartHp: w.heartHp,
     offer: w.offer, offerQueue: w.offerQueue,
     player: { x: p.x, y: p.y, hearts: p.hearts, maxHearts: p.maxHearts, oil: p.oil, maxOil: p.maxOil, ember: p.ember, facing: p.facing, underground: p.underground, warned: p.warned, deepest: p.deepest },
   };
@@ -858,7 +887,7 @@ export function deserializeRun(meta, r) {
   w.dug = r.dug | 0;
   w.boons = r.boons || {}; w.picked = r.picked || [];
   w.nextBoon = r.nextBoon || w.nextBoon; w.rerolls = r.rerolls | 0; w.hardhat = r.hardhat | 0;
-  w.page = r.page ?? null;
+  w.page = r.page ?? null; w.fed = r.fed | 0;
   w.secondUsed = !!r.secondUsed; if (typeof r.heartHp === 'number') w.heartHp = r.heartHp;
   w.offer = r.offer || null; w.offerQueue = r.offerQueue || [];
   refresh(w);

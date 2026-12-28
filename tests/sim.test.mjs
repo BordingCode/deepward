@@ -29,7 +29,7 @@ test('every dive is a new mine; the same seed repeats it', () => {
 
 test('the mine has 4 gate bands, five layers of ore and the Heart at the bottom', () => {
   const { tiles, heart } = generate(7);
-  for (const g of GATES) for (const d of [g, g + 1]) {
+  for (const g of GATES.filter((x) => x < 200)) for (const d of [g, g + 1]) {
     const row = [...tiles.slice((GROUND + d) * W + 1, (GROUND + d) * W + W - 1)];
     assert.ok(row.every((t) => t === T.GATE), `gate row ${d}`);
   }
@@ -375,4 +375,32 @@ test("Orla's next page lies in the mine and is kept only if you get home", () =>
   assert.ok(m.pages[0]);
   const w2 = createRun(m, { seed: 6 });
   assert.equal(w2.pageIdx, 1);
+});
+
+test('after the Heart: no Heart, two more gates, the Hollow, the Dark and the First Lamp', () => {
+  const { tiles, lamp } = generate(7, { deep: true });
+  for (const g of GATES) for (const d of [g, g + 1]) {
+    const row = [...tiles.slice((GROUND + d) * W + 1, (GROUND + d) * W + W - 1)];
+    assert.ok(row.every((t) => t === T.GATE), `gate row ${d}`);
+  }
+  const count = (t) => tiles.filter((x) => x === t).length;
+  assert.equal(count(T.HEART), 0);
+  assert.equal(count(T.FIRSTLAMP), 9);
+  for (const t of [T.GLOWROOT, T.SUNSTONE]) assert.ok(count(t) > 20, TILES[t].name);
+  assert.ok(lamp && lamp.y === GROUND + 274);
+});
+
+test('the First Lamp eats sunstone from your pack and lights at 30', () => {
+  const m = createMeta(); m.heartBroken = true;
+  for (const k of ['head1', 'head2', 'head3', 'head4', 'head5', 'head6']) m.tree[k] = 1;
+  const w = createRun(m, { seed: 3 });
+  const L = w.lampPos, p = w.player;
+  p.x = p.rx = L.x - 2; p.y = p.ry = L.y + 2; p.underground = true; p.oil = 999; p.hearts = p.maxHearts = 99;
+  let hungry = 0;
+  for (let i = 0; i < 120; i++) { step(w, 1 / 60, 'right'); for (const e of w.events) if (e.type === 'lamp_hungry') hungry++; w.events.length = 0; }
+  assert.ok(hungry > 0, 'nags without sunstone');
+  w.pack.max = 99; w.pack.slots.push({ ore: 'sun', n: 31 });
+  for (let i = 0; i < 60 * 20 && !w.done; i++) { step(w, 1 / 60, p.state === 'ending' ? null : 'right'); w.events.length = 0; }
+  assert.equal(w.done && w.done.kind, 'lamp');
+  assert.ok(m.lampLit);
 });

@@ -5,10 +5,13 @@
 export const TS = 16;              // tile size in game pixels
 export const W = 40;               // mine width in tiles
 export const GROUND = 10;          // row of the grass; rows above are sky
-export const MINE_DEPTH = 202;     // diggable rows below the grass (0..201)
+export const BASE_DEPTH = 202;     // the mine ends here until the Heart is broken
+export const MINE_DEPTH = 282;     // diggable rows below the grass after that (0..281)
 export const H = GROUND + MINE_DEPTH + 3;
 export const SHAFT_X = 20;
 export const HEART_DEPTH = 196;    // top row of the 3×3 Heart
+export const LAMP_DEPTH = 274;     // top row of the 3×3 First Lamp, at the very bottom
+export const LAMP_NEED = 30;       // sunstone it takes to light the First Lamp (in one dive)
 
 // ---------- tiles ----------
 export const T = {
@@ -16,6 +19,7 @@ export const T = {
   CRYS: 8, QUARTZ: 9, SHARDS: 10, BASALT: 11, OBSID: 12, CINDER: 13, HROCK: 14, VEIN: 15,
   GATE: 16, EDGE: 17, BEDROCK: 18, OIL: 19, LANTERN: 20, CRATE: 21, GAS: 22, LAVA: 23, HEART: 24,
   COAL: 25, COPPER: 26, IRON: 27, SILVER: 28, CRYSTAL: 29, EMBER: 30, HEARTSTONE: 31, PAGE: 32,
+  ROOTROCK: 33, BONE: 34, ROTTEN: 35, GLOWROOT: 36, DARK: 37, SHALE: 38, DUST: 39, SUNSTONE: 40, FIRSTLAMP: 41,
 };
 
 export const ORES = {
@@ -26,6 +30,8 @@ export const ORES = {
   crystal: { name: 'Crystal',    color: '#3ab8e0', shine: '#c8f6ff', note: 4 },
   ember:   { name: 'Emberstone', color: '#e0501e', shine: '#ffd27a', note: 5 },
   heart:   { name: 'Heartstone', color: '#e02a5a', shine: '#ffc0d4', note: 6 },
+  root:    { name: 'Glowroot',   color: '#5ac88a', shine: '#d8ffe8', note: 7 },
+  sun:     { name: 'Sunstone',   color: '#f0c840', shine: '#fffbe0', note: 8 },
 };
 export const ORE_KEYS = Object.keys(ORES);
 
@@ -65,6 +71,15 @@ tile(T.SILVER,  { name: 'silver', hp: 4, mat: 'hard', ore: 'silver' });
 tile(T.CRYSTAL, { name: 'crystal', hp: 3.5, mat: 'glass', ore: 'crystal' });
 tile(T.EMBER,   { name: 'emberstone', hp: 3.5, mat: 'hard', ore: 'ember' });
 tile(T.HEARTSTONE, { name: 'heartstone', hp: 4, mat: 'glass', ore: 'heart' });
+tile(T.ROOTROCK, { name: 'root rock', hp: 2, mat: 'soft' });
+tile(T.BONE,     { name: 'old bone', hp: 5, mat: 'hard' });
+tile(T.ROTTEN,   { name: 'rotten root', hp: 1.4, mat: 'soft', loose: true, rockDmg: 1 });
+tile(T.GLOWROOT, { name: 'glowroot', hp: 3.5, mat: 'soft', ore: 'root' });
+tile(T.DARK,     { name: 'dark rock', hp: 2, mat: 'hard' });
+tile(T.SHALE,    { name: 'black shale', hp: 5, mat: 'glass' });
+tile(T.DUST,     { name: 'dark dust', hp: 1.4, mat: 'soft', loose: true, rockDmg: 1 });
+tile(T.SUNSTONE, { name: 'sunstone', hp: 4, mat: 'glass', ore: 'sun', oilGive: 3 });
+tile(T.FIRSTLAMP, { name: 'the First Lamp', hp: 1, mat: 'glass', firstLamp: true });
 
 // ---------- layers ----------
 // Each layer border is a 2-row band of gate rock that needs a better pick head (tier).
@@ -73,10 +88,12 @@ export const LAYERS = [
   { id: 'stone',   name: 'The Stone',     top: 42,  bottom: 79,  rock: T.STONE,  hard: T.GRANITE, loose: T.BOULDER, ores: ['iron', 'silver'] },
   { id: 'crystal', name: 'Crystal Caves', top: 82,  bottom: 119, rock: T.CRYS,   hard: T.QUARTZ,  loose: T.SHARDS,  ores: ['crystal'] },
   { id: 'magma',   name: 'The Magma',     top: 122, bottom: 159, rock: T.BASALT, hard: T.OBSID,   loose: T.CINDER,  ores: ['ember'] },
-  { id: 'heart',   name: 'The Heart',     top: 162, bottom: 201, rock: T.HROCK,  hard: T.VEIN,    loose: T.BOULDER, ores: ['heart'] },
+  { id: 'heart',   name: 'The Heart',     top: 162, bottom: 199, rock: T.HROCK,  hard: T.VEIN,    loose: T.BOULDER, ores: ['heart'] },
+  { id: 'hollow',  name: 'The Hollow',    top: 202, bottom: 239, rock: T.ROOTROCK, hard: T.BONE,  loose: T.ROTTEN,  ores: ['root'] },
+  { id: 'dark',    name: 'The Dark',      top: 242, bottom: 281, rock: T.DARK,   hard: T.SHALE,   loose: T.DUST,    ores: ['sun'] },
 ];
-export const GATES = [40, 80, 120, 160];          // gate band = these rows and the one below
-export const layerIndex = (d) => Math.max(0, Math.min(4, Math.floor(d / 40)));
+export const GATES = [40, 80, 120, 160, 200, 240];  // gate band = these rows and the one below (the last two only after the Heart)
+export const layerIndex = (d) => Math.max(0, Math.min(6, Math.floor(d / 40)));
 // toughness multiplier at depth d (metres below the grass): ×1.25 every 10 m, ×1.7 per layer
 export const LAYER_MUL = 2.0;           // each new layer is this much tougher
 export const hardAt = (d) => Math.pow(1.25, Math.max(0, d) / 10) * Math.pow(LAYER_MUL, layerIndex(d));
@@ -89,7 +106,9 @@ export const VEINS = [
   { ore: T.SILVER,     from: 50,  to: 105, count: 46, len: [1, 4] },
   { ore: T.CRYSTAL,    from: 82,  to: 165, count: 65, len: [2, 4] },
   { ore: T.EMBER,      from: 122, to: 201, count: 60, len: [2, 4] },
-  { ore: T.HEARTSTONE, from: 162, to: 201, count: 45, len: [1, 3] },
+  { ore: T.HEARTSTONE, from: 162, to: 199, count: 45, len: [1, 3] },
+  { ore: T.GLOWROOT,   from: 202, to: 239, count: 60, len: [2, 4] },
+  { ore: T.SUNSTONE,   from: 242, to: 272, count: 70, len: [1, 3] },
 ];
 
 // ---------- core tuning ----------
@@ -98,8 +117,10 @@ export const PACK_BASE = 20;           // pieces of ore
 export const HEARTS = 3;
 export const POWER_BASE = 1;
 export const SPEED_BASE = 4;           // pick hits per second
-export const TIER_MUL = [1, 3, 9, 27, 81];
-export const TIER_NAMES = ['Stone pick', 'Copper pick', 'Iron pick', 'Crystal pick', 'Ember pick'];
+export const TIER_MUL = [1, 3, 9, 27, 81, 243, 729];
+export const TIER_NAMES = ['Stone pick', 'Copper pick', 'Iron pick', 'Crystal pick', 'Ember pick', 'Heart pick', 'Glowroot pick'];
+export const DARK_DRAIN = 1.4;         // the Dark: the lamp burns this much faster...
+export const DARK_LIGHT = 3;           // ...and lights only this many tiles (Sun lens adds)
 export const FALL_HURT = [3, 5, 7];    // a fall of >= n tiles costs 1, 2, 3 hearts
 export const GRAVITY = 34;
 export const MAX_FALL = 16;
@@ -152,6 +173,9 @@ export const TREE = [
   { id: 'weak', branch: 'pick', name: 'Weak spots', req: 'crit', reqLv: 2, costs: C('crystal 8 iron 10', 'ember 8 crystal 6', 'heart 6 ember 6'), desc: (l) => `Critical hits deal ×${3 + Math.max(1, l)}` },
   { id: 'head4', branch: 'pick', name: 'Ember pick head', req: 'head3', costs: C('ember 24 crystal 12'), desc: () => 'Power ×3 again. Breaks the magma gate at 160 m.' },
   { id: 'sharp4', branch: 'pick', name: 'Heart-forged edge', req: 'head4', costs: C('ember 10 crystal 10', 'ember 14 heart 2', 'heart 6 ember 10', 'heart 10 ember 12', 'heart 14 ember 14'), desc: (l) => `+25% pick power per level (+${25 * l}% now)` },
+  { id: 'head5', branch: 'pick', name: 'Heart pick head', req: 'head4', after: 'heart', costs: C('heart 30 ember 20'), desc: () => 'Power ×3 again. Breaks the floor under the Heart.' },
+  { id: 'head6', branch: 'pick', name: 'Glowroot pick head', req: 'head5', costs: C('root 60'), desc: () => 'Power ×3 again. Breaks the gate into the Dark.' },
+  { id: 'sharp5', branch: 'pick', name: 'Root-bound grip', req: 'head5', costs: C('root 20', 'root 32', 'sun 12 root 20', 'sun 20 root 24'), desc: (l) => `+25% pick power per level (+${25 * l}% now)` },
   { id: 'heartbreaker', branch: 'pick', name: 'Heartbreaker', req: 'head4', costs: C('heart 16 ember 20'), desc: () => 'Deals ×3 damage to the Heart itself' },
   // ----- LAMP -----
   { id: 'tank', branch: 'lamp', name: 'Bigger oil tank', costs: C('coal 5', 'coal 8 copper 3', 'copper 8 coal 8', 'iron 6 copper 6', 'iron 10 silver 3', 'silver 8 crystal 3', 'crystal 10 silver 6', 'crystal 10 ember 4'), desc: (l) => `+8 s of light per level (+${8 * l} s now)` },
@@ -164,6 +188,7 @@ export const TREE = [
   { id: 'shield', branch: 'lamp', name: 'Heat shield', req: 'tank', reqLv: 5, costs: C('ember 14 crystal 10'), desc: () => 'Lava heat no longer burns extra oil' },
   { id: 'trail', branch: 'lamp', name: 'Lantern trail', req: 'finder', costs: C('iron 8 copper 10', 'crystal 10 silver 6'), desc: () => '+3 lost lanterns in every mine per level' },
   { id: 'deeptank', branch: 'lamp', name: 'Deep cask', req: 'tank', reqLv: 6, costs: C('crystal 12 ember 4', 'ember 12 crystal 8', 'heart 6 ember 10', 'heart 12 ember 12'), desc: (l) => `+10 s of light per level (+${10 * l} s now)` },
+  { id: 'lens', branch: 'lamp', name: 'Sun lens', req: 'deeptank', after: 'heart', costs: C('root 26', 'sun 16 root 16'), desc: (l) => `In the Dark, your lamp lights ${l} more tile${l > 1 ? 's' : ''}` },
   // ----- PACK -----
   { id: 'pockets', branch: 'pack', name: 'More pockets', costs: C('coal 6', 'coal 6 copper 4', 'copper 8 coal 8', 'iron 6 copper 8', 'silver 6 iron 8', 'crystal 8 silver 6'), desc: (l) => `Carry 4 more ore per level (+${4 * l} now)` },
   { id: 'lucky', branch: 'pack', name: 'Lucky strikes', req: 'pockets', costs: C('copper 8 coal 8', 'iron 8 silver 3', 'crystal 8 silver 4', 'ember 8 crystal 6'), desc: (l) => `${6 * Math.max(1, l)}% chance an ore block gives double` },
@@ -187,6 +212,9 @@ export const TREE = [
   { id: 'way2', branch: 'gear', name: 'Waystone: Crystal Caves', req: 'way1', req2: 'head2', costs: C('crystal 12 silver 8'), desc: () => 'You may start dives at 82 m' },
   { id: 'way3', branch: 'gear', name: 'Waystone: The Magma', req: 'way2', req2: 'head3', costs: C('ember 12 crystal 10'), desc: () => 'You may start dives at 122 m' },
   { id: 'way4', branch: 'gear', name: 'Waystone: The Heart', req: 'way3', req2: 'head4', costs: C('heart 10 ember 12'), desc: () => 'You may start dives at 162 m' },
+  { id: 'cloak', branch: 'gear', name: 'Root cloak', req: 'firewalk', after: 'heart', costs: C('root 30'), desc: () => 'Falls must be 2 m longer to hurt' },
+  { id: 'way5', branch: 'gear', name: 'Waystone: The Hollow', req: 'way4', req2: 'head5', costs: C('root 30'), desc: () => 'You may start dives at 202 m' },
+  { id: 'way6', branch: 'gear', name: 'Waystone: The Dark', req: 'way5', req2: 'head6', costs: C('sun 16 root 20'), desc: () => 'You may start dives at 242 m' },
   // ----- BOONS -----
   { id: 'reroll', branch: 'boons', name: 'Reroll stone', costs: C('coal 10 copper 6', 'iron 10 silver 3', 'crystal 10 silver 6'), desc: (l) => `Reroll the boon cards ${Math.max(1, l)} time${l > 1 ? 's' : ''} per dive` },
   { id: 'fire', branch: 'boons', name: 'Shrine of fire', costs: C('copper 10 coal 12'), desc: () => 'Adds 5 Blast boons to the pool (explosions!)' },
@@ -271,6 +299,9 @@ export const MILESTONES = [
   { id: 'hstone',   name: 'Bring home heartstone',           bonus: { power: 0.05 }, check: (m) => (m.stats.got.heart | 0) > 0 },
   { id: 'd190',     name: 'Reach 190 m',                     bonus: { oil: 5 },      check: (m) => m.stats.deepest >= 190 },
   { id: 'heart',    name: 'Break the Heart',                 bonus: {},              check: (m) => !!m.heartBroken },
+  { id: 'hollow',   name: 'Break through the Heart floor',   bonus: { oil: 5 },      check: (m) => m.stats.deepest >= 203 },
+  { id: 'dark',     name: 'Reach the Dark',                  bonus: { power: 0.05 }, check: (m) => m.stats.deepest >= 243 },
+  { id: 'lamp',     name: 'Light the First Lamp',            bonus: {},              check: (m) => !!m.lampLit },
 ];
 
 // One journal page per milestone, from the old lamplighter Mara Fenn.
@@ -291,6 +322,9 @@ export const JOURNAL = [
   'Heartstone. It beats. Slowly, but it beats. I held it to my ear and heard the whole mountain.',
   'I can see it now, at the bottom of everything: a great red stone, glowing. Old tools lie around it. Someone stopped here, long ago, and could not finish.',
   'I broke the Heart, and the light came up the shaft like a sunrise. Every lamp in Deepward is lit. I think it will last a long, long time.',
+  'Under the Heart there is more mine. Tobb says "told you". He did not tell me.',
+  'The dark down here is hungry. It nibbles the edges of my light.',
+  'The First Lamp is lit. Pip says even the moon looks jealous.',
 ];
 
 // ---------- Heat (after the ending) ----------
@@ -316,6 +350,7 @@ export const PEOPLE = [
     "Fine. You did it. I'm not crying. It's the light.",
     'Below the Heart? Orla always said there was more down.',
     'If you see her lamp down there... bring it home.',
+    'Her lamp. On my windowsill. Don\'t tell anyone.',
   ], faint: ['Lost the pack? Happens. Mostly to you.', 'You look like a dropped pie.'] },
   { id: 'brann', name: 'Brann the smith', lines: [
     "Bring me ore, I'll make it sharp. More ore, sharper.",
@@ -326,6 +361,7 @@ export const PEOPLE = [
     'Everyone wants lamps now. I miss when it was just picks.',
     'Ore that hums? Put it on the bench. Slowly.',
     'Whatever is down there, hit it twice.',
+    'Sunstone. I don\'t even need the forge now. I\'m bored.',
   ], faint: ['A pick is only as good as the one who comes home with it.', 'Ore is not going to dig itself.'] },
   { id: 'pip', name: 'Pip', lines: [
     'Did you find the light yet?',
@@ -336,8 +372,9 @@ export const PEOPLE = [
     'I can read under my blanket now! All night!',
     'Biscuit keeps going down the shaft. Is that allowed?',
     'Say hi to the bottom from me.',
+    'Biscuit came home glowing. Mum says it is fine.',
   ], faint: ['You smell like smoke.', 'Did you fall over? I fall over too.'] },
-  { id: 'cat', name: 'Biscuit', lines: ['Mrrp.', 'Mrrp.', 'Mrrp?', 'Mrrp. (She sits on your warm emberstone.)', 'Mrrp.', 'Purr.', 'Mrrp. (Her paws are dusty.)', 'Mrrp.'],
+  { id: 'cat', name: 'Biscuit', lines: ['Mrrp.', 'Mrrp.', 'Mrrp?', 'Mrrp. (She sits on your warm emberstone.)', 'Mrrp.', 'Purr.', 'Mrrp. (Her paws are dusty.)', 'Mrrp.', 'Mrrp. (She glows a little.)'],
     faint: ['Mrrp.'] },
 ];
 
@@ -352,4 +389,7 @@ export const PAGES = [
   { d: 155, text: 'The rock beats down here. I am almost sure.' },
   { d: 176, text: 'I found it. A red stone as big as a cottage. It will not break.' },
   { d: 190, text: 'It is not the light. It is a lid. Something under it is still warm.' },
+  { d: 215, text: 'Under the lid: roots. Old ones, and they glow. The mountain grew here, like a turnip.', after: 'heart' },
+  { d: 252, text: 'Sunstone feeds a lamp. I tried eating one. Do not.', after: 'heart' },
+  { d: 272, text: 'The First Lamp. Cold. It needs feeding, like a stove. Or a cat. I have nothing left to give it. I leave my lamp here so the next one finds the way. Tell Tobb his soup was always bad.', after: 'heart', camp: true },
 ];

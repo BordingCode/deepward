@@ -10,7 +10,7 @@ const players = +(process.argv[2] || 3), maxDives = +(process.argv[3] || 400), s
 const VILLAGE_TIME = 15; // seconds a human spends in the village between dives
 
 // --- village: what to buy ---
-const PRIORITY = ['head1', 'head2', 'head3', 'head4', 'way1', 'way2', 'way3', 'way4', 'heartbreaker'];
+const PRIORITY = ['head1', 'head2', 'head3', 'head4', 'way1', 'way2', 'way3', 'way4', 'heartbreaker', 'head5', 'head6', 'way5', 'way6', 'lens'];
 function shop(meta) {
   let bought = [];
   for (let guard = 0; guard < 50; guard++) {
@@ -35,11 +35,15 @@ function dive(meta) {
   const R = style === 'skilled' ? 6 : 4, DY = style === 'skilled' ? 5 : 3;
   while (!w.done && t < 900) {
     if (w.offer) { pickBoon(w, w.offer.cards[0]); continue; }
-    if (p.underground && !recalled && p.state !== 'fall' && (p.oil - w.home.needed < margin || packCount(w.pack.slots) >= w.pack.max)) recalled = toggleRecall(w);
+    const sunN = (w.pack.slots.find((s) => s.ore === 'sun') || { n: 0 }).n;
+    const lampRun = w.lampPos && sunN >= 30;
+    if (p.underground && !recalled && p.state !== 'fall' && (p.oil - w.home.needed < margin || (!lampRun && packCount(w.pack.slots) >= w.pack.max))) recalled = toggleRecall(w);
     let dir = null;
     if (!recalled && p.state === 'idle') {
       // look for ore nearby (same row or below, within 4 columns)
-      if (!target || !TILES[tileAt(w, target[0], target[1])].ore) {
+      const sun = (w.pack.slots.find((s) => s.ore === 'sun') || { n: 0 }).n;
+      if (w.lampPos && sun >= 30) target = [w.lampPos.x - 1, w.lampPos.y + 2];
+      else if (!target || !TILES[tileAt(w, target[0], target[1])].ore) {
         target = null;
         let best = 99;
         for (let dy = 0; dy <= DY; dy++) for (let dx = -R; dx <= R; dx++) {
@@ -83,8 +87,10 @@ for (let pl = 0; pl < players; pl++) {
     const bought = shop(meta);
     if (d.kind === 'faint') faints++;
     log.push({ n, t, kind: d.kind, reason: d.reason, count: d.count, full: !!d.full, depth: meta.stats.deepest, bought: bought.length, boons: (d.boons || []).length });
-    for (const L of LAYERS) if (!reach[L.id] && meta.stats.deepest >= L.top) reach[L.id] = { min: clock / 60, dive: n + 1 };
-    if (d.kind === 'heart' && !reach.end) { reach.end = { min: clock / 60, dive: n + 1 }; break; }
+    for (const L of LAYERS.slice(0, 5)) if (!reach[L.id] && meta.stats.deepest >= L.top) reach[L.id] = { min: clock / 60, dive: n + 1 };
+    if (d.kind === 'heart' && !reach.end) reach.end = { min: clock / 60, dive: n + 1 };
+    for (const [k, dd] of [['hollow', 203], ['dark', 243]]) if (!reach[k] && meta.stats.deepest >= dd) reach[k] = { min: clock / 60, dive: n + 1 };
+    if (d.kind === 'lamp') { reach.lamp = { min: clock / 60, dive: n + 1 }; break; }
   }
   const first = log.slice(0, 10);
   console.log(`\n=== player ${pl + 1} (${style}) ===`);
@@ -95,5 +101,6 @@ for (let pl = 0; pl < players; pl++) {
     const s = seg(a, b); if (!s.length) continue;
     console.log(`dives ${a + 1}-${a + s.length}: avg ${avg(s.map((l) => l.t)).toFixed(0)} s, ore ${avg(s.map((l) => l.count)).toFixed(1)}, faint ${(100 * s.filter((l) => l.kind === 'faint').length / s.length).toFixed(0)}%, buys/dive ${avg(s.map((l) => l.bought)).toFixed(2)}, deepest ${s[s.length - 1].depth} m, full ${(100 * s.filter((l) => l.full).length / s.length).toFixed(0)}%, boons ${avg(s.map((l) => l.boons)).toFixed(1)}, why ${JSON.stringify(s.filter((l) => l.reason).reduce((o, l) => (o[l.reason] = (o[l.reason] || 0) + 1, o), {}))}`);
   }
+  console.log('end state:', meta.stats.deepest, 'm', JSON.stringify({h5: meta.tree.head5, h6: meta.tree.head6, ore: meta.ore}));
   console.log(`total: ${log.length} dives, ${(clock / 60).toFixed(0)} min, faints ${faints}, tree levels ${Object.values(meta.tree).reduce((a, b) => a + b, 0)}`);
 }

@@ -1,13 +1,13 @@
 // Deepward renderer: world -> low-res game canvas -> crisp upscale to the screen.
-import { T, TS, TILES, W, H, GROUND, SHAFT_X, TOO_HARD, layerIndex } from './data.js?v=13';
-import { art, tileKey, BASES } from './art.js?v=13';
-import { hash2 } from './rng.js?v=13';
-import { tileAt, digInfo } from './world.js?v=13';
+import { T, TS, TILES, W, H, GROUND, SHAFT_X, TOO_HARD, LAMP_NEED, layerIndex } from './data.js?v=14';
+import { art, tileKey, BASES } from './art.js?v=14';
+import { hash2 } from './rng.js?v=14';
+import { tileAt, digInfo, lampRadiusCut } from './world.js?v=14';
 
 const mk = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
 const UI_FONT = '700 {s}px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
-const DARK = ['rgba(4,2,9,0.97)', 'rgba(4,3,8,0.97)', 'rgba(2,4,12,0.96)', 'rgba(10,2,2,0.96)', 'rgba(9,2,6,0.96)'];
-const WARM = ['255,170,80', '255,175,95', '150,210,255', '255,120,60', '255,110,150'];
+const DARK = ['rgba(4,2,9,0.97)', 'rgba(4,3,8,0.97)', 'rgba(2,4,12,0.96)', 'rgba(10,2,2,0.96)', 'rgba(9,2,6,0.96)', 'rgba(2,8,4,0.96)', 'rgba(0,0,2,0.99)'];
+const WARM = ['255,170,80', '255,175,95', '150,210,255', '255,120,60', '255,110,150', '160,255,190', '255,220,120'];
 
 export function createRenderer(screen) {
   const sctx = screen.getContext('2d');
@@ -92,6 +92,15 @@ export function createRenderer(screen) {
             if ((waiting && Math.random() < 0.5) || Math.random() < 0.01) R.parts.push({ x: x * TS + Math.random() * 16, y: y * TS + 4, vx: (Math.random() - 0.5) * 20, vy: -40, life: 0.5, t: 0, c: Math.random() < 0.5 ? '#ffd24a' : '#ff6a1e', s: 1 });
             lights.push([sx + 8, sy + 8, (waiting ? 3 : 2.2) * flick(x, y, 3)]);
           }
+        } else if (t === T.FIRSTLAMP) {
+          const lp = w.lampPos;
+          const dx = x - (lp.x - 1), dy = y - lp.y;
+          const fedF = w.fed / LAMP_NEED;
+          g.drawImage(w.player.state === 'ending' && w.fed >= LAMP_NEED ? art.sprites.lampLit : art.sprites.lampCold, dx * TS, dy * TS, TS, TS, sx, sy, TS, TS);
+          if (dx === 1 && dy === 1) {
+            if (fedF > 0) { g.globalAlpha = Math.min(1, fedF); g.drawImage(art.sprites.lampLit, 16, 16, 16, 16, sx, sy, TS, TS); g.globalAlpha = 1; }
+            lights.push([sx + 8, sy + 8, 1.5 + fedF * 5 + (w.fed >= LAMP_NEED ? 12 : 0)]);
+          }
         } else if (t === T.HEART) {
           const hp = w.heartPos;
           const dx = x - (hp.x - 1), dy = y - hp.y;
@@ -111,7 +120,8 @@ export function createRenderer(screen) {
           if (t === T.OIL) lights.push([sx + 8, sy + 8, 1.6]);
           if (t === T.CRATE) lights.push([sx + 8, sy + 8, 1.2 * flick(x, y, 4)]);
           if (t === T.PAGE) lights.push([sx + 8, sy + 8, 1.5 * flick(x, y, 5)]);
-          if (t === T.CRYSTAL || t === T.HEARTSTONE || t === T.EMBER) lights.push([sx + 8, sy + 8, 0.8]);
+          if (t === T.CRYSTAL || t === T.HEARTSTONE || t === T.EMBER || t === T.GLOWROOT) lights.push([sx + 8, sy + 8, 0.8]);
+          if (t === T.SUNSTONE) lights.push([sx + 8, sy + 8, 1.3 * flick(x, y, 6)]);
           if (y > GROUND && tileAt(w, x, y - 1) === T.AIR) { g.fillStyle = 'rgba(255,230,200,0.16)'; g.fillRect(sx, sy, TS, 1); }
           if (!TILES[tileAt(w, x, y + 1)].solid) { g.fillStyle = 'rgba(0,0,0,0.3)'; g.fillRect(sx, sy + TS - 2, TS, 2); }
           if (def.ore && (eye || (prospect && Math.abs(x - p.x) <= 8 && Math.abs(y - p.y) <= 8))) glints.push([sx + 8, sy + 8, x, y]);
@@ -132,6 +142,7 @@ export function createRenderer(screen) {
         if (info.hits >= TOO_HARD) label = { text: `Too hard: ${info.hits} hits`, col: '#ff8a7a' };
         else if (Math.ceil(info.max / Math.max(1e-9, w.s.power)) >= 3 || TILES[info.tile].gate || TILES[info.tile].heart) label = { text: `${info.hits} hit${info.hits > 1 ? 's' : ''}`, col: '#fff4e2' };
         if (TILES[info.tile].heart) label = { text: `The Heart: ${info.hits} hits`, col: '#ffc0d4' };
+        if (TILES[info.tile].firstLamp) label = { text: `Feed it ${info.hits} Sunstone`, col: '#ffe070' };
         if (label) { label.x = p.dig.x * TS + 8; label.y = p.dig.y * TS - 2; }
       }
     }
@@ -163,6 +174,11 @@ export function createRenderer(screen) {
       g.fillStyle = q.c; g.fillRect(Math.round(q.x - cx), Math.round(q.y - cy), q.s, q.s);
     }
 
+    // Biscuit the cat, waiting by the First Lamp (nobody knows how)
+    if (w.lampPos) {
+      const kx = (w.lampPos.x + 3) * TS - cx, ky = (w.lampPos.y + 2) * TS - cy;
+      if (kx > -TS && kx < R.gw && ky > -TS && ky < R.gh) g.drawImage(art.sprites.cat, kx, ky + (Math.sin(R.time * 1.5) > 0.95 ? 1 : 0));
+    }
     // ---- lighting ----
     const layer = layerIndex(p.y - GROUND);
     R.flickT -= dt;
@@ -183,6 +199,7 @@ export function createRenderer(screen) {
     let lampR = (2.1 + w.s.lamp * 0.9 + 3.2 * Math.min(1, oilF / 0.4)) * TS * R.flicker;
     if (p.state === 'recall') lampR += (p.recall / p.recallDur) * 1.5 * TS;
     if (p.oil <= 0) lampR = (1 + Math.random() * 0.3) * TS;
+    lampR = Math.min(lampR, (lampRadiusCut(w) + 0.5) * TS * R.flicker);
     const plx = (pcx - cx) / 2, ply = (pcy - cy - 3) / 2;
     banded(lg, plx, ply, lampR / 2);
     for (const [lx, ly, rad] of lights) banded(lg, lx / 2, ly / 2, (rad * TS) / 2, 3, 0.45);
@@ -257,7 +274,7 @@ export function createRenderer(screen) {
     g.globalCompositeOperation = 'lighter';
     for (let k = 0; k < 4; k++) {
       const wdt = (10 + k * 8) * (0.8 + 0.2 * Math.sin(R.time * 3 + k));
-      g.fillStyle = `rgba(255,${180 + k * 15},${120 + k * 20},${0.22 - k * 0.04})`;
+      g.fillStyle = R.endGold ? `rgba(255,${220 + k * 8},${140 + k * 25},${0.26 - k * 0.04})` : `rgba(255,${180 + k * 15},${120 + k * 20},${0.22 - k * 0.04})`;
       g.fillRect(Math.round(sx - wdt / 2), Math.round(top), Math.round(wdt), Math.round(ch - top));
     }
     if (t > 3) {
@@ -267,7 +284,7 @@ export function createRenderer(screen) {
       g.fillStyle = gr; g.fillRect(0, 0, cw, ch);
     }
     g.globalCompositeOperation = 'source-over';
-    if (Math.random() < 0.6) R.parts.push({ x: sx + (Math.random() - 0.5) * 20, y: gy, vx: (Math.random() - 0.5) * 20, vy: -60 - Math.random() * 60, life: 2, t: 0, c: Math.random() < 0.5 ? '#ffe9a0' : '#ffc0d4', s: Math.random() < 0.3 ? 2 : 1, g: -5 });
+    if (Math.random() < 0.6) R.parts.push({ x: sx + (Math.random() - 0.5) * 20, y: gy, vx: (Math.random() - 0.5) * 20, vy: -60 - Math.random() * 60, life: 2, t: 0, c: Math.random() < 0.5 ? '#ffe9a0' : R.endGold ? '#fffbe0' : '#ffc0d4', s: Math.random() < 0.3 ? 2 : 1, g: -5 });
     for (let i = R.parts.length - 1; i >= 0; i--) {
       const q = R.parts[i];
       q.t += 1 / 60; q.vy += (q.g ?? 0) / 60; q.x += q.vx / 60; q.y += q.vy / 60;

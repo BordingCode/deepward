@@ -2,18 +2,18 @@
 import {
   TS, ORES, ORE_KEYS, TILES, BRANCHES, TREE, BOONS, TAGS, MILESTONES, JOURNAL, LAYERS, TIER_NAMES,
   SMELT_RATE, HEAT_MAX, GROUND, PEOPLE, PAGES, layerIndex,
-} from './data.js?v=13';
+} from './data.js?v=14';
 import {
   createMeta, nodeState, buyNode, lvl, perks, startOptions, smelt, mergeMeta, affordableCount, boonPool, setHeat, canAfford,
-} from './meta.js?v=13';
+} from './meta.js?v=14';
 import {
   createRun, step, toggleRecall, packCount, depthOf, packFull, addOre, pickBoon, rerollOffer, makeOffer,
   serializeRun, deserializeRun, boonDef, SAVE_VERSION,
-} from './world.js?v=13';
-import { buildArt, buildSurface } from './art.js?v=13';
-import { nodeIcon, personIcon } from './icons.js?v=13';
-import { createRenderer } from './render.js?v=13';
-import { sfx, unlockAudio, isMuted, setMuted } from './audio.js?v=13';
+} from './world.js?v=14';
+import { buildArt, buildSurface } from './art.js?v=14';
+import { nodeIcon, personIcon } from './icons.js?v=14';
+import { createRenderer } from './render.js?v=14';
+import { sfx, unlockAudio, isMuted, setMuted } from './audio.js?v=14';
 
 const SAVE_KEY = 'deepward_save_v5';
 const STEP = 1 / 60;
@@ -205,7 +205,7 @@ function handleEvents() {
         break;
       }
       case 'dig_start':
-        if (e.hits >= 25 && !w.cool.toohard) { w.cool.toohard = 1; toast('Too hard. Upgrade your pick.', 3000, true); }
+        if (e.hits >= 25 && !TILES[e.tile].firstLamp && !w.cool.toohard) { w.cool.toohard = 1; toast('Too hard. Upgrade your pick.', 3000, true); }
         break;
       case 'dug': {
         const def = TILES[e.tile];
@@ -267,6 +267,10 @@ function handleEvents() {
       case 'second_wind': sfx.recover(); R.flash = 0.8; R.flashCol = '255,240,180'; toast('Second wind! Go home!', 3000, true); break;
       case 'heart_hit': sfx.heartHit(); R.shake = 2; R.burst(wx, wy, ['#ff6a8a', '#ffc0d4', '#e02a5a'], 10, 80); break;
       case 'page': sfx.mile(); R.floater(wx, wy - 6, "Orla's page!", '#f2e2b8', true); break;
+      case 'lamp_feed': sfx.ore(8); R.burst(wx, wy, ['#ffe070', '#fffbe0', '#f0b030'], 8, 60); R.floater(wx, wy - 14, String(e.left), '#ffe070'); break;
+      case 'lamp_hungry': sfx.nope(); toast('It needs <b>Sunstone</b>.', 2500); break;
+      case 'lamp_lit': sfx.heartBreak(); R.flash = 1; R.flashCol = '255,240,190'; R.shake = 5; R.burst(wx, wy, ['#ffe070', '#fffbe0', '#fff'], 70, 220); break;
+      case 'cat': sfx.recover(); R.floater(wx, wy - 10, 'Mrrp.', '#e2ad2e', true); break;
       case 'heart_wake': sfx.tremor(); R.shake = 3; R.flash = 0.35; R.flashCol = '255,60,110'; break;
       case 'heart_beat': sfx.heartBeat(e.phase); R.shake = 2 + e.phase; R.flash = 0.15 + 0.08 * e.phase; R.flashCol = '255,40,90'; break;
       case 'heart_break': sfx.heartBreak(); R.flash = 1; R.flashCol = '255,230,240'; R.shake = 6; R.burst(wx, wy, ['#ff6a8a', '#ffc0d4', '#fff'], 60, 200); ; break;
@@ -324,7 +328,7 @@ function nearestBuy() {
   return best;
 }
 // how far the story has come: deepest layer reached, 5 after the Heart
-export function storyStage(m) { return m.heartBroken ? 5 : layerIndex(m.stats.deepest); }
+export function storyStage(m) { return m.lampLit ? 8 : m.stats.deepest >= 243 ? 7 : m.stats.deepest >= 203 ? 6 : m.heartBroken ? 5 : Math.min(4, layerIndex(m.stats.deepest)); }
 function villagerHtml(fainted) {
   const who = PEOPLE[meta.stats.runs % PEOPLE.length];
   const lines = fainted ? who.faint : [who.lines[Math.min(storyStage(meta), who.lines.length - 1)]];
@@ -531,13 +535,18 @@ function startEnding(e) {
   screen = 'ending'; endT = 0; R.parts.length = 0;
   refreshSurface();
   const st = meta.stats;
-  const first = !meta.endingSeen;
-  meta.endingSeen = true; save();
+  const lamp = e.kind === 'lamp';
+  const key = lamp ? 'lampSeen' : 'endingSeen';
+  const first = !meta[key];
+  meta[key] = true; save();
+  R.endGold = lamp;
+  const page = JOURNAL[MILESTONES.findIndex((m) => m.id === (lamp ? 'lamp' : 'heart'))];
   $('#ending-text').innerHTML = `
-    <p class="e1">“${esc(JOURNAL[JOURNAL.length - 1])}”</p>
-    <h1 class="e2">${first ? 'THE END' : 'THE HEART, AGAIN'}</h1>
+    <p class="e1">“${esc(page)}”</p>
+    <h1 class="e2">${lamp ? (first ? 'THE FIRST LAMP' : 'LIT, AGAIN') : first ? 'THE END?' : 'THE HEART, AGAIN'}</h1>
+    ${lamp && first ? `<p class="e3">Orla's lamp came home.</p>` : ''}
     <p class="e3">${e.heat ? `Heat ${e.heat} beaten! 🏅<br>` : ''}${st.runs} dives · ${st.faints} faints · ${Math.max(1, Math.round(st.playTime / 60))} minute${Math.round(st.playTime / 60) > 1 ? 's' : ''}</p>
-    <p class="e4">${meta.heatMax > (e.heat || 0) ? `<b>Heat ${Math.min(HEAT_MAX, (e.heat || 0) + 1)}</b> unlocked.` : 'Every Heat beaten!'} Thanks for playing.</p>
+    <p class="e4">${!lamp && !meta.lampLit ? 'The Heart was a lid. Dig deeper.' : `${meta.heatMax > (e.heat || 0) ? `<b>Heat ${Math.min(HEAT_MAX, (e.heat || 0) + 1)}</b> unlocked.` : 'Every Heat beaten!'} Thanks for playing.`}</p>
     <button id="ending-next" class="big">Back to the village</button>`;
   $('#ending-next').onclick = () => { sfx.click(); showSummary(e); };
   show('ending');

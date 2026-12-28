@@ -1,19 +1,21 @@
 // Deepward pixel art, all generated in code at boot. 16×16 tiles, crisp scaling.
-import { T, TS, ORES, W, GROUND, SHAFT_X, TILES } from './data.js?v=13';
-import { RNG } from './rng.js?v=13';
+import { T, TS, ORES, W, GROUND, SHAFT_X, TILES } from './data.js?v=14';
+import { RNG } from './rng.js?v=14';
 
 const VARIANTS = 4;
 const mk = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
 const px = (g, x, y, col, w = 1, h = 1) => { g.fillStyle = col; g.fillRect(x, y, w, h); };
 
 // ---- palettes, one per layer ----
-export const BASES = ['soil', 'stone', 'crystal', 'magma', 'heart'];
+export const BASES = ['soil', 'stone', 'crystal', 'magma', 'heart', 'hollow', 'dark'];
 const PAL = {
   soil:    { base: '#6b4428', dark: '#56351f', light: '#82573a', peb: '#9a7656' },
   stone:   { base: '#5b5f6b', dark: '#474a55', light: '#727786', peb: '#8a8f9c' },
   crystal: { base: '#34466a', dark: '#263452', light: '#465c86', peb: '#7ac8e8' },
   magma:   { base: '#3a2a2c', dark: '#281c1e', light: '#4e3836', peb: '#a8542a' },
   heart:   { base: '#4a2a40', dark: '#341c2e', light: '#603654', peb: '#c85a8a' },
+  hollow:  { base: '#2e3a2e', dark: '#202a22', light: '#3c4a3a', peb: '#8ac89a' },
+  dark:    { base: '#18161e', dark: '#0e0c12', light: '#23202a', peb: '#4a4458' },
 };
 const HARD = {
   soil:    { base: '#8a6a4a', dark: '#6a4e34', light: '#a4825e', peb: '#c4a27a' },   // packed clay
@@ -21,6 +23,8 @@ const HARD = {
   crystal: { base: '#6a8ab0', dark: '#4c6a92', light: '#8ab0d4', peb: '#e8f8ff' },   // quartz
   magma:   { base: '#1e1a26', dark: '#120e18', light: '#2e2840', peb: '#6a5a9a' },   // obsidian
   heart:   { base: '#6a2a3a', dark: '#4e1a2a', light: '#86384c', peb: '#ff8aa8' },   // vein rock
+  hollow:  { base: '#b8ae94', dark: '#8a826c', light: '#d4ccb0', peb: '#f0ead4' },   // old bone
+  dark:    { base: '#22222c', dark: '#141420', light: '#34344a', peb: '#8a8ab8' },   // black shale
 };
 const EDGE = { base: '#2a2733', dark: '#1d1b24', light: '#3a3646', peb: '#4c4560' };
 
@@ -45,6 +49,10 @@ function rockTile(g, base, rng, x, y) {
   if (base === 'crystal') for (let i = 0; i < 2; i++) { const a = x + rng.int(2, 12), b = y + rng.int(2, 12); px(g, a, b, '#9ae0ff', 1, 2); px(g, a, b, '#e8fbff'); }
   if (base === 'magma') for (let i = 0; i < 3; i++) px(g, x + rng.int(1, 14), y + rng.int(1, 14), '#6a2a22');
   if (base === 'heart') for (let i = 0; i < 3; i++) px(g, x + rng.int(1, 14), y + rng.int(1, 14), '#ff9ac0');
+  if (base === 'hollow') { // pale root threads
+    let a = x + rng.int(1, 14), b = y;
+    for (let k = 0; k < 16; k++) { px(g, a, b + k, k % 5 === 2 ? '#a8f0c0' : '#5a7a5a'); if (rng.chance(0.35)) a = Math.max(x, Math.min(x + 15, a + rng.int(-1, 1))); }
+  }
 }
 function hardTile(g, base, rng, x, y) {
   const pal = HARD[base];
@@ -130,6 +138,18 @@ function tileSheet() {
         px(g, gx, gy, r.chance(0.5) ? '#4a3434' : '#5e4040', sz, sz); px(g, gx, gy, r.chance(0.3) ? '#ff7a3a' : '#7a5050');
       }
     });
+    add(`rotten${v}`, (g, r, x, y) => {
+      px(g, x, y, '#1c1a12', TS, TS);
+      for (let i = 0; i < 9; i++) {
+        const gx = x + r.int(0, 12), gy = y + r.int(0, 14), l = r.int(3, 6);
+        px(g, gx, gy, '#6a5a3a', l, 2); px(g, gx, gy, '#8a7a4a', l, 1);
+      }
+      for (let i = 0; i < 4; i++) px(g, x + r.int(1, 14), y + r.int(1, 14), '#8ae0a0');
+    });
+    add(`dust${v}`, (g, r, x, y) => {
+      px(g, x, y, '#0c0b10', TS, TS);
+      for (let i = 0; i < 30; i++) { const gx = x + r.int(0, 14), gy = y + r.int(0, 14); px(g, gx, gy, r.chance(0.5) ? '#2e2c38' : '#3a3846', 2, 2); }
+    });
     add(`shards${v}`, (g, r, x, y) => {
       px(g, x, y, '#141a2e', TS, TS);
       for (let i = 0; i < 12; i++) {
@@ -168,8 +188,8 @@ function tileSheet() {
   }
 }
 
-const HARD_TILES = new Set([T.CLAY, T.GRANITE, T.QUARTZ, T.OBSID, T.VEIN]);
-const ROCK_TILES = new Set([T.DIRT, T.STONE, T.CRYS, T.BASALT, T.HROCK]);
+const HARD_TILES = new Set([T.CLAY, T.GRANITE, T.QUARTZ, T.OBSID, T.VEIN, T.BONE, T.SHALE]);
+const ROCK_TILES = new Set([T.DIRT, T.STONE, T.CRYS, T.BASALT, T.HROCK, T.ROOTROCK, T.DARK]);
 export function tileKey(t, base, v) {
   if (ROCK_TILES.has(t)) return `rock_${base}${v}`;
   if (HARD_TILES.has(t)) return `hard_${base}${v}`;
@@ -181,6 +201,8 @@ export function tileKey(t, base, v) {
     case T.BOULDER: return `boulder${v}`;
     case T.SHARDS: return `shards${v}`;
     case T.CINDER: return `cinder${v}`;
+    case T.ROTTEN: return `rotten${v}`;
+    case T.DUST: return `dust${v}`;
     case T.OIL: return `oil_${base}${v}`;
     case T.CRATE: return `crate_${base}${v}`;
     case T.PAGE: return `page_${base}${v}`;
@@ -309,6 +331,13 @@ export function buildArt() {
     '................', '................', '................', '................',
   ]);
   s.heart = buildHeart();
+  s.lampCold = buildFirstLamp(false);
+  s.lampLit = buildFirstLamp(true);
+  s.cat = sprite([
+    '................', '................', '................', '................', '................', '................',
+    '...X.....X......', '...XX...XX......', '...XXXXXXX......', '...XEXXXEX......', '...XXXXXXX...X..',
+    '....XXXXX....X..', '...XXXXXXXXXX...', '...XXXXXXXXXX...', '...XX.XX.XX.....', '................',
+  ]);
   art.ready = true;
 }
 
@@ -327,6 +356,34 @@ function buildHeart() {
   }
   for (let i = 0; i < 30; i++) px(g, r.int(8, 40), r.int(8, 40), '#ffc0d4');
   px(g, 12, 10, '#ffe8f0', 5, 2); px(g, 11, 12, '#ffe8f0', 2, 3);
+  return c;
+}
+
+// The First Lamp: a huge old iron lamp, 48×48, cold until it is fed sunstone.
+function buildFirstLamp(lit) {
+  const c = mk(48, 48), g = c.getContext('2d');
+  const r = new RNG(21);
+  const iron = '#3a3644', ironL = '#5a5468', ironD = '#24202c';
+  px(g, 0, 0, '#0c0b10', 48, 48);
+  // ring + cap
+  px(g, 20, 0, ironL, 8, 2); px(g, 21, 2, iron, 6, 3);
+  px(g, 10, 5, iron, 28, 4); px(g, 10, 5, ironL, 28, 1); px(g, 10, 8, ironD, 28, 1);
+  // glass globe
+  for (let y = 9; y < 37; y++) for (let x = 8; x < 40; x++) {
+    const dx = (x - 23.5) / 16, dy = (y - 23) / 14;
+    const d = Math.hypot(dx, dy);
+    if (d > 1) continue;
+    let col;
+    if (lit) col = d < 0.35 ? '#fffbe0' : d < 0.6 ? '#ffe070' : d < 0.85 ? '#f0b030' : '#c07a20';
+    else col = d < 0.5 ? '#2a2a3a' : '#1e1e2a';
+    px(g, x, y, col);
+  }
+  if (!lit) for (let i = 0; i < 6; i++) px(g, r.int(18, 29), r.int(26, 32), '#6a3a22'); // a few cold embers
+  px(g, 13, 13, lit ? '#ffffff' : '#4a4a60', 3, 2); px(g, 12, 15, lit ? '#ffffff' : '#4a4a60', 2, 4);
+  // iron bars over the glass
+  for (const x of [15, 23, 31]) px(g, x, 9, iron, 2, 28);
+  // base
+  px(g, 8, 37, iron, 32, 4); px(g, 8, 37, ironL, 32, 1); px(g, 12, 41, iron, 24, 4); px(g, 6, 45, ironD, 36, 3);
   return c;
 }
 
