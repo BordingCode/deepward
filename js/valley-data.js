@@ -15,7 +15,7 @@ export const GROW_EVERY = 7;      // a newcomer every N s when there's food + ro
 export const LEAVE_EVERY = 5;     // someone leaves every N s when hungry or cold
 export const STORE_BASE = 120;    // max of each good
 export const START = { food: 30, wood: 45, stone: 0, people: 4 };
-export const PRICE_GROWTH = 1.18; // each copy of a building costs more
+export const PRICE_GROWTH = 1.22; // each copy of a building costs more
 
 // terrain
 export const TER = {
@@ -33,7 +33,7 @@ export const BUILD = [
   { id: 'mill', name: 'Mill', on: ['grass'], cost: { wood: 30, stone: 15 }, work: 1, desc: 'Fields around it ×1.3.' },
   { id: 'store', name: 'Storehouse', on: ['grass'], cost: { wood: 25, stone: 12 }, desc: '+100 of every good.' },
   { id: 'lamp', name: 'Lamp post', on: ['grass', 'rock', 'forest'], cost: { wood: 10, stone: 8 }, desc: 'Clears the frost around it.' },
-  { id: 'bell', name: 'The Sun Bell', on: ['hill'], cost: { wood: 250, stone: 300 }, needPeople: 40, desc: 'Ring it for midsummer.' },
+  { id: 'bell', name: 'The Sun Bell', on: ['hill'], cost: { wood: 500, stone: 600 }, needPeople: 60, desc: 'Ring it for midsummer.' },
 ];
 export const bdef = (id) => BUILD.find((b) => b.id === id);
 export const LAMP_R = 3.6;           // frost cleared around a lamp (tiles, round)

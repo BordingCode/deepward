@@ -1,9 +1,9 @@
 // Deepward Chapter 3 — The Valley. Pure sim (no DOM): map, seasons, buildings, people, events.
-import { RNG, noise2 } from './rng.js?v=24';
+import { RNG, noise2 } from './rng.js?v=25';
 import {
   VW, VH, SEASON_LEN, SEASONS, EAT, HEAT, GROW_EVERY, LEAVE_EVERY, STORE_BASE, START, PRICE_GROWTH, BUILD, bdef,
   LAMP_R, MILL_BOOST, RIVER_BOOST, HELPERS, RELICS, EVENT_CHANCE, EVENTS, TRADES,
-} from './valley-data.js?v=24';
+} from './valley-data.js?v=25';
 
 export const VALLEY_VERSION = 1;
 export const HOME = { x: 5, y: VH - 2 };   // the village (2×2) at the bottom

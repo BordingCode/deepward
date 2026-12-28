@@ -1,7 +1,7 @@
 // Mine generation. Same seed + options => same mine. Pure (no DOM).
 // opts: { heat, seams, lanterns, crates, start, page, camp, deep }  deep = the Heart is broken: the mine goes on below it. — start = depth (m) the dive begins at.
-import { T, TILES, W, H, GROUND, MINE_DEPTH, BASE_DEPTH, SHAFT_X, LAYERS, GATES, VEINS, HEART_DEPTH, LAMP_DEPTH, layerIndex, heatMods } from './data.js?v=24';
-import { RNG, noise2 } from './rng.js?v=24';
+import { T, TILES, W, H, GROUND, MINE_DEPTH, BASE_DEPTH, SHAFT_X, LAYERS, GATES, VEINS, HEART_DEPTH, LAMP_DEPTH, layerIndex, heatMods } from './data.js?v=25';
+import { RNG, noise2 } from './rng.js?v=25';
 
 const ORE_TILE = { coal: T.COAL, copper: T.COPPER, iron: T.IRON, silver: T.SILVER, crystal: T.CRYSTAL, ember: T.EMBER, heart: T.HEARTSTONE, root: T.GLOWROOT, sun: T.SUNSTONE };
 

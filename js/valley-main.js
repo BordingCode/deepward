@@ -1,11 +1,11 @@
 // Deepward Chapter 3 — the Valley screen: HUD, tap-a-tile sheet, ruins + trades, helpers, ending.
-import { VW, VH, SEASONS, SEASON_LEN, BUILD, bdef, TER, HELPERS, RELICS, VALLEY_LINES, VALLEY_INTRO, BELL_END } from './valley-data.js?v=24';
+import { VW, VH, SEASONS, SEASON_LEN, BUILD, bdef, TER, HELPERS, RELICS, VALLEY_LINES, VALLEY_INTRO, BELL_END } from './valley-data.js?v=25';
 import {
   createValley, loadValley, serializeValley, stepValley, rates, room, storeCap, canBuild, build, demolish, placeHelper, salvage, choose,
   staffing, rateAt, helperAt, idx, inside, seasonOf, HOME, HILL, heatUse, count,
-} from './valley.js?v=24';
-import { createValleyView } from './valley-render.js?v=24';
-import { personIcon } from './icons.js?v=24';
+} from './valley.js?v=25';
+import { createValleyView } from './valley-render.js?v=25';
+import { personIcon } from './icons.js?v=25';
 
 const KEY = 'deepward_valley_v1';
 const $ = (q) => document.querySelector(q);
@@ -46,7 +46,7 @@ export function initValley(c) {
   $('#val-note-ok').onclick = () => { ctx.sfx.click(); $('#val-note').classList.remove('open'); };
   window.__val = {
     get s() { return val; }, give(f = 100, w = 100, st = 100, p = 0) { val.food += f; val.wood += w; val.stone += st; val.people += p; },
-    tap(x, y) { select(x, y); }, revealAll() { val.seen.fill(true); }, ring() { val.seen.fill(true); val.wood = val.stone = 9999; for (let i = 0; i < VW * VH && room(val) < 40; i++) if (val.ter[i] === 'grass' && !val.b[i]) build(val, i % VW, (i / VW) | 0, 'house'); val.wood = 999; val.stone = 999; val.people = 40; select(HILL.x, HILL.y); },
+    tap(x, y) { select(x, y); }, revealAll() { val.seen.fill(true); }, ring() { val.seen.fill(true); val.wood = val.stone = 9999; for (let i = 0; i < VW * VH && room(val) < 60; i++) if (val.ter[i] === 'grass' && !val.b[i]) build(val, i % VW, (i / VW) | 0, 'house'); val.wood = 999; val.stone = 999; val.people = 60; select(HILL.x, HILL.y); },
     season(n) { val.seasonT = SEASON_LEN - 0.05; for (let k = 1; k < n; k++) { stepValley(val, 0.1); val.seasonT = SEASON_LEN - 0.05; } },
   };
 }

@@ -563,11 +563,11 @@ test('valley: frost blocks building until a lamp clears it; ruins give a choice'
   assert.ok(s.helpersOpen.cat);
 });
 
-test('valley: the bell needs 40 people and ends the chapter', () => {
+test('valley: the bell needs its people and ends the chapter', () => {
   const s = createValley();
   s.seen.fill(true); s.wood = 999; s.stone = 999;
   assert.equal(canBuild(s, VHILL.x, VHILL.y, 'bell').ok, false);
-  s.people = 40;
+  s.people = 60;
   assert.ok(vBuild(s, VHILL.x, VHILL.y, 'bell'));
   assert.equal(s.done, true);
 });
