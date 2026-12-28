@@ -580,3 +580,13 @@ test('valley: helpers double their building', () => {
   placeHelper(s, 'pip', t.x, t.y);
   assert.ok(vRates(s).food > base);
 });
+
+test('valley: never stuck without wood — idle people gather sticks, forests can be chopped by hand', async () => {
+  const { chop } = await import('../js/valley.js');
+  const s = createValley();
+  s.wood = 0;
+  assert.ok(vRates(s).wood > 0, 'idle people bring wood');
+  const f = findTile(s, (x, y) => s.ter[vIdx(x, y)] === 'forest' && s.seen[vIdx(x, y)]);
+  assert.equal(chop(s, f.x, f.y), 3);
+  assert.equal(s.wood, 3);
+});

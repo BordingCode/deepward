@@ -1,9 +1,9 @@
 // Deepward Chapter 3 — The Valley. Pure sim (no DOM): map, seasons, buildings, people, events.
-import { RNG, noise2 } from './rng.js?v=25';
+import { RNG, noise2 } from './rng.js?v=26';
 import {
   VW, VH, SEASON_LEN, SEASONS, EAT, HEAT, GROW_EVERY, LEAVE_EVERY, STORE_BASE, START, PRICE_GROWTH, BUILD, bdef,
-  LAMP_R, MILL_BOOST, RIVER_BOOST, HELPERS, RELICS, EVENT_CHANCE, EVENTS, TRADES,
-} from './valley-data.js?v=25';
+  LAMP_R, MILL_BOOST, IDLE_WOOD, CHOP, RIVER_BOOST, HELPERS, RELICS, EVENT_CHANCE, EVENTS, TRADES,
+} from './valley-data.js?v=26';
 
 export const VALLEY_VERSION = 1;
 export const HOME = { x: 5, y: VH - 2 };   // the village (2×2) at the bottom
@@ -117,6 +117,7 @@ export function rates(s) {
   const { on, idle } = staffing(s);
   const out = { food: 0, wood: 0, stone: 0, idle, on };
   for (const i of s.built) { const d = bdef(s.b[i]); if (d && d.make) out[d.make] += rateAt(s, i, on); }
+  out.wood += idle * IDLE_WOOD;
   out.food -= s.people * EAT;
   if (seasonOf(s).id === 'winter') out.wood -= heatUse(s);
   return out;
@@ -242,4 +243,14 @@ export function choose(s, k) {
   }
   s.offer = null;
   return true;
+}
+
+// by hand: tap a forest for wood, rocks for stone
+export function chop(s, x, y) {
+  const i = idx(x, y), c = CHOP[s.ter[i]];
+  if (!c || !s.seen[i] || s.b[i]) return 0;
+  const [g, n] = c;
+  s[g] = Math.min(storeCap(s), s[g] + n);
+  s.events.push({ type: 'chop', x, y, g, n });
+  return n;
 }

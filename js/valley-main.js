@@ -1,11 +1,11 @@
 // Deepward Chapter 3 — the Valley screen: HUD, tap-a-tile sheet, ruins + trades, helpers, ending.
-import { VW, VH, SEASONS, SEASON_LEN, BUILD, bdef, TER, HELPERS, RELICS, VALLEY_LINES, VALLEY_INTRO, BELL_END } from './valley-data.js?v=25';
+import { VW, VH, SEASONS, SEASON_LEN, BUILD, bdef, TER, HELPERS, RELICS, VALLEY_LINES, VALLEY_INTRO, BELL_END } from './valley-data.js?v=26';
 import {
   createValley, loadValley, serializeValley, stepValley, rates, room, storeCap, canBuild, build, demolish, placeHelper, salvage, choose,
-  staffing, rateAt, helperAt, idx, inside, seasonOf, HOME, HILL, heatUse, count,
-} from './valley.js?v=25';
-import { createValleyView } from './valley-render.js?v=25';
-import { personIcon } from './icons.js?v=25';
+  staffing, rateAt, helperAt, chop, idx, inside, seasonOf, HOME, HILL, heatUse, count,
+} from './valley.js?v=26';
+import { createValleyView } from './valley-render.js?v=26';
+import { personIcon } from './icons.js?v=26';
 
 const KEY = 'deepward_valley_v1';
 const $ = (q) => document.querySelector(q);
@@ -106,6 +106,7 @@ function events() {
       case 'demolish': ctx.sfx.crumble('soft'); V.burst(e.x, e.y, ['#8a6a4a', '#6a5a4a'], 10); break;
       case 'helper': setTimeout(() => note(e.id === 'orla' ? 'Orla joins' : 'Biscuit joins', e.id === 'orla' ? 'A lamp post? Give it here. I know lamps.' : 'Biscuit was asleep in the ruin. Biscuit is now in charge of the stores.', 'Helpers: tap a building to put them there.', e.id), 600); break;
       case 'helper_set': ctx.sfx.boon(); V.burst(e.x, e.y, ['#ffe08a', '#fff'], 10); break;
+      case 'chop': ctx.sfx.dig(e.g === 'wood' ? 'wood' : 'hard'); V.floater(e.x, e.y, `+${e.n} ${e.g}`, e.g === 'wood' ? '#d8b07a' : '#c8ccd8'); V.burst(e.x, e.y, e.g === 'wood' ? ['#a0703a', '#d8b07a'] : ['#a8acb8', '#6a6e7a'], 6); break;
       case 'relic': ctx.sfx.mile(); break;
       case 'traded': ctx.sfx.coin(); break;
       case 'bell': ctx.sfx.heartBreak(); endT = 0; V.sel = null; $('#val-sheet').classList.remove('open'); V.focus(HILL.x, HILL.y + 3); break;
@@ -127,7 +128,7 @@ function hud() {
     el.classList.toggle('full', s[g] >= cap - 0.5);
     el.classList.toggle('empty', s[g] < 1 && rr < 0);
   }
-  $('#val-people').innerHTML = `<span class="ic">People</span><b>${s.people}/${room(s)}</b>${r.idle ? `<small>${r.idle} idle</small>` : ''}`;
+  $('#val-people').innerHTML = `<span class="ic">People</span><b>${s.people}/${room(s)}</b>${r.idle ? `<small>${r.idle} idle · gathering sticks</small>` : ''}`;
   // winter warning: how long the wood will last
   let warn = '';
   if (sn.id === 'autumn' && left < 25) {
@@ -177,13 +178,15 @@ function renderSheet() {
         <span class="vbn"><b>${esc(d.name)}</b>${!c.cost || (c.why && c.why !== 'Not enough') ? `<small class="no">${esc(c.why)}</small>` : est ? `<em>${est}</em>` : `<small>${esc(d.desc)}</small>`}</span>
         <span class="vbc">${c.cost ? costHtml(s, c.cost) : ''}${d.work ? `<small>${d.work} worker${d.work > 1 ? 's' : ''}</small>` : ''}</span></button>`;
     }).join('');
-    html = `<h3>${esc(TER[ter].name)}</h3>${rows || '<p class="tip">Nothing to build here.</p>'}`;
+    const hand = ter === 'forest' ? '<button class="srow big-act" id="val-chop"><b>Chop wood</b><span class="pr ok">+3 wood</span></button>' : ter === 'rock' ? '<button class="srow big-act" id="val-chop"><b>Pick stone</b><span class="pr ok">+2 stone</span></button>' : '';
+    html = `<h3>${esc(TER[ter].name)}</h3>${hand}${rows || (hand ? '' : '<p class="tip">Nothing to build here.</p>')}`;
   }
   sh.innerHTML = html + '<button class="ghost lookup" id="val-close">Close</button>';
   sh.classList.add('open');
   for (const el of sh.querySelectorAll('[data-build]')) el.onclick = () => { if (build(val, x, y, el.dataset.build)) { sheetKey = ''; valleySave(); } else ctx.sfx.nope(); };
   for (const el of sh.querySelectorAll('[data-helper]')) el.onclick = () => { if (placeHelper(val, el.dataset.helper, x, y)) { sheetKey = ''; valleySave(); } };
   const dm = sh.querySelector('#val-demolish'); if (dm) dm.onclick = () => { if (demolish(val, x, y)) { sheetKey = ''; valleySave(); } };
+  const ch = sh.querySelector('#val-chop'); if (ch) ch.onclick = () => { if (!chop(val, x, y)) ctx.sfx.nope(); };
   const sv = sh.querySelector('#val-salvage'); if (sv) sv.onclick = () => { if (salvage(val, x, y)) showOffer(); };
   V.show(y, sh.offsetHeight + 12);
   sh.querySelector('#val-close').onclick = () => { V.sel = null; sh.classList.remove('open'); };

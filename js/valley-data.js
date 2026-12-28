@@ -15,6 +15,8 @@ export const GROW_EVERY = 7;      // a newcomer every N s when there's food + ro
 export const LEAVE_EVERY = 5;     // someone leaves every N s when hungry or cold
 export const STORE_BASE = 120;    // max of each good
 export const START = { food: 30, wood: 45, stone: 0, people: 4 };
+export const IDLE_WOOD = 0.015;  // idle people gather sticks: never stuck without wood
+export const CHOP = { forest: ['wood', 3], rock: ['stone', 2] };   // tap by hand
 export const PRICE_GROWTH = 1.22; // each copy of a building costs more
 
 // terrain

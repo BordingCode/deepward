@@ -14,7 +14,7 @@ Read `~/cc/gamedev-kb/INDEX.md` before changing game code.
 - `js/icons.js` — 12×12 pixel icons per upgrade node (`MAP` id → icon + accent).
 - `js/main.js` — input, HUD, boon cards, summary, village tabs (Upgrades = visual icon tree per branch via `treeLayout`, tap a tile → card + Buy in the sticky dive bar / Milestones & journal + smelter + Heat), ending.
 - `tools/pacing.mjs` — **pacing robot**: plays the whole game (dives + buying). `node tools/pacing.mjs [players] [maxDives] [careful|careless]`.
-- Tests: `node --test tests/` (47 tests).
+- Tests: `node --test tests/` (48 tests).
 - Debug: `window.__dw` — `state()`, `run`, `meta`, `tp(x,y)`, `give(ore,n)`, `oil(v)`, `store({coal:5})`, `recall()`, `hold('down')`, `unlock(true|false)` (max/clear whole web), `offer()`, `heart()` (teleport next to the Heart), `village()`.
 - **Deploy:** `tools/bump.sh` (bumps every `?v=` + SW cache), commit, push. Live: https://bordingcode.github.io/deepward/
 - Save key `deepward_save_v5` = `{v:5, meta, run}`. v1–v4 saves are deleted (title says old saves start fresh).
@@ -58,4 +58,5 @@ Unlocked by `sea.sunLit` (sunrise ending → "Into the valley ☀"; title button
 - `js/valley-data.js` (numbers/words), `js/valley.js` (pure sim), `js/valley-render.js` (top-down pixel tiles, 4 season palettes, snow/leaves, frost), `js/valley-main.js` (HUD `#valhud`, tap-a-tile sheet `#val-sheet`, ruin/merchant cards `#val-offer`, notes `#val-note`, MIDSUMMER ending).
 - Goods: food / wood / stone (+ people). **Placement matters**: field ×1.5 by the river, mills ×1.3 fields around, fisher/woodcutter/quarry scale with river/forest/rock neighbours. Buildings need workers (built order gets staff first); houses give room. **Winter**: fields stop, houses burn wood; no food or no wood → people leave. Frost: lamp posts clear r 3.6. Storehouses raise the 120 cap (the bell needs 500 wood + 600 stone + 60 people).
 - **Helpers** (one per building): Pip food ×2, Brann wood/stone ×2, Tobb +4 room, Orla (first lamp) +2 frost radius, Biscuit (first ruin) no rats + storage. **Ruins**: pick 1 of 2 relics (trade-off). **Events** each season (from year 2): flood, sunny, rats, wolves (3 lamps stop them), travelers, merchant trade, hard frost.
-- Robot `node tools/valley-pacing.mjs 1` → bell ~60 min. Debug `window.__val` (`s`, `give`, `tap`, `revealAll`, `ring`, `season`). Local server skips the SW (localhost) so edits show without cache clearing.
+- **Never stuck without wood** (Mathias got stuck): idle people gather sticks (0.015 wood/s each, less than a house burns in winter), and tapping a forest = "Chop wood +3" (rock = "Pick stone +2").
+- Robot `node tools/valley-pacing.mjs 1` → bell ~55 min. Debug `window.__val` (`s`, `give`, `tap`, `revealAll`, `ring`, `season`). Local server skips the SW (localhost) so edits show without cache clearing.
