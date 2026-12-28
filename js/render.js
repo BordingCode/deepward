@@ -1,8 +1,8 @@
 // Deepward renderer: world -> low-res game canvas -> crisp upscale to the screen.
-import { T, TS, TILES, W, H, GROUND, SHAFT_X, TOO_HARD, LAMP_NEED, layerIndex } from './data.js?v=17';
-import { art, tileKey, BASES } from './art.js?v=17';
-import { hash2 } from './rng.js?v=17';
-import { tileAt, digInfo, lampRadiusCut } from './world.js?v=17';
+import { T, TS, TILES, W, H, GROUND, SHAFT_X, TOO_HARD, LAMP_NEED, layerIndex } from './data.js?v=19';
+import { art, tileKey, BASES } from './art.js?v=19';
+import { hash2 } from './rng.js?v=19';
+import { tileAt, digInfo, lampRadiusCut } from './world.js?v=19';
 
 const mk = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
 const UI_FONT = '700 {s}px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
@@ -259,6 +259,23 @@ export function createRenderer(screen) {
   };
 
   // The ending: the village at night, light rising from the shaft, windows waking one by one.
+  // Chapter 2: look up the shaft at the village (dawn 0..1 = the sunrise)
+  R.drawTown = (t, dawn = 0) => {
+    const cw = R.gw, ch = R.gh;
+    g.imageSmoothingEnabled = false;
+    const gy = Math.round(ch * 0.62);
+    const cx = Math.max(0, Math.min(W * TS - cw, SHAFT_X * TS + 8 - cw / 2));
+    drawSky(g, R, cx, gy, true, dawn);
+    g.fillStyle = '#1a1210'; g.fillRect(0, gy, cw, ch - gy);
+    for (let x = 0; x < cw; x += 3) { g.fillStyle = (x / 3) % 2 ? '#241a14' : '#1e1612'; g.fillRect(x, gy + 6 + ((x * 7) % 11), 2, 2); }
+    const sx = SHAFT_X * TS + 8 - cx;
+    g.globalCompositeOperation = 'lighter';
+    for (let k = 0; k < 3; k++) { const wdt = (6 + k * 6) * (0.8 + 0.2 * Math.sin(R.time * 3 + k)); g.fillStyle = `rgba(255,${220 + k * 8},${140 + k * 25},${0.16 - k * 0.04})`; g.fillRect(Math.round(sx - wdt / 2), 0, Math.round(wdt), gy); }
+    g.globalCompositeOperation = 'source-over';
+    R.time += 1 / 60;
+    sctx.imageSmoothingEnabled = false;
+    sctx.drawImage(game, 0, 0, cw, ch, 0, 0, cw * R.scale, ch * R.scale);
+  };
   R.drawEnding = (t) => {
     const cw = R.gw, ch = R.gh;
     g.imageSmoothingEnabled = false;
@@ -300,8 +317,22 @@ export function createRenderer(screen) {
   return R;
 }
 
-function drawSky(g, R, cx, groundScreenY, lit) {
+function drawSky(g, R, cx, groundScreenY, lit, dawn = 0) {
   const grd = g.createLinearGradient(0, groundScreenY - 220, 0, groundScreenY);
+  if (dawn > 0) {
+    const mix = (a, b) => { const A = parseInt(a.slice(1), 16), B = parseInt(b.slice(1), 16); return `rgb(${[16, 8, 0].map((s) => Math.round(((A >> s) & 255) * (1 - dawn) + ((B >> s) & 255) * dawn)).join(',')})`; };
+    grd.addColorStop(0, mix('#1a2050', '#6aa8e8')); grd.addColorStop(0.55, mix('#5a4a7a', '#f8c890')); grd.addColorStop(1, mix('#f0a070', '#fff0c0'));
+    g.fillStyle = grd; g.fillRect(0, 0, R.gw, groundScreenY);
+    // the sun comes up behind the hills
+    const sx = R.gw * 0.7, sy = groundScreenY - 10 - dawn * 90;
+    const sg = g.createRadialGradient(sx, sy, 0, sx, sy, 60);
+    sg.addColorStop(0, `rgba(255,250,210,${dawn})`); sg.addColorStop(0.25, `rgba(255,230,150,${dawn * 0.8})`); sg.addColorStop(1, 'rgba(255,200,120,0)');
+    g.fillStyle = sg; g.fillRect(0, 0, R.gw, groundScreenY);
+    g.fillStyle = '#fff8d8'; g.beginPath(); g.arc(sx, sy, 9, 0, Math.PI * 2); g.fill();
+    if (R.surface) g.drawImage(R.surface, -cx, groundScreenY - GROUND * TS);
+    walkers(g, R, cx, groundScreenY);
+    return;
+  }
   if (lit) { grd.addColorStop(0, '#1a2050'); grd.addColorStop(0.55, '#5a4a7a'); grd.addColorStop(1, '#f0a070'); }
   else { grd.addColorStop(0, '#141a3a'); grd.addColorStop(0.55, '#3a3566'); grd.addColorStop(1, '#c0705a'); }
   g.fillStyle = grd; g.fillRect(0, 0, R.gw, groundScreenY);
@@ -311,6 +342,9 @@ function drawSky(g, R, cx, groundScreenY, lit) {
     if (sy < groundScreenY - 70 && ((R.time * 2 + i) % 7) > 0.4) g.fillRect(((sx % R.gw) + R.gw) % R.gw, sy, 1, 1);
   }
   if (R.surface) g.drawImage(R.surface, -cx, groundScreenY - GROUND * TS);
+  walkers(g, R, cx, groundScreenY);
+}
+function walkers(g, R, cx, groundScreenY) {
   // village life: people stroll up and down
   for (const v of WALKERS) {
     const ph = R.time * v.sp + v.off;

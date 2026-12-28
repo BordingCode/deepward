@@ -90,5 +90,8 @@ export const sfx = {
   buy() { tone(784, { dur: 0.1, type: 'triangle', vol: 0.1 }); tone(1175, { dur: 0.25, type: 'triangle', vol: 0.1, delay: 0.08 }); },
   mile() { [0, 4, 7, 12, 7, 12].forEach((n, i) => tone(note(n, 392), { dur: 0.3, type: 'triangle', vol: 0.09, delay: i * 0.08 })); },
   coin() { tone(988, { dur: 0.12, type: 'square', vol: 0.05 }); tone(1319, { dur: 0.25, type: 'square', vol: 0.05, delay: 0.07 }); },
+  tick(home) { tone(home ? 1320 : 1046, { dur: 0.05, type: 'triangle', vol: 0.035 }); },
+  ripple() { for (let i = 0; i < 3; i++) tone(600 + i * 180, { dur: 0.09, type: 'sine', vol: 0.05, delay: i * 0.08, slide: 1.5 }); },
+  splash() { noise({ dur: 0.35, freq: 1400, vol: 0.22 }); tone(160, { dur: 0.2, vol: 0.12, slide: 0.5 }); },
   click() { tone(660, { dur: 0.05, type: 'triangle', vol: 0.07 }); },
 };

@@ -14,7 +14,7 @@ Read `~/cc/gamedev-kb/INDEX.md` before changing game code.
 - `js/icons.js` — 12×12 pixel icons per upgrade node (`MAP` id → icon + accent).
 - `js/main.js` — input, HUD, boon cards, summary, village tabs (Upgrades = visual icon tree per branch via `treeLayout`, tap a tile → card + Buy in the sticky dive bar / Milestones & journal + smelter + Heat), ending.
 - `tools/pacing.mjs` — **pacing robot**: plays the whole game (dives + buying). `node tools/pacing.mjs [players] [maxDives] [careful|careless]`.
-- Tests: `node --test tests/` (35 tests).
+- Tests: `node --test tests/` (40 tests).
 - Debug: `window.__dw` — `state()`, `run`, `meta`, `tp(x,y)`, `give(ore,n)`, `oil(v)`, `store({coal:5})`, `recall()`, `hold('down')`, `unlock(true|false)` (max/clear whole web), `offer()`, `heart()` (teleport next to the Heart), `village()`.
 - **Deploy:** `tools/bump.sh` (bumps every `?v=` + SW cache), commit, push. Live: https://bordingcode.github.io/deepward/
 - Save key `deepward_save_v5` = `{v:5, meta, run}`. v1–v4 saves are deleted (title says old saves start fresh).
@@ -41,3 +41,12 @@ Pixel art, portrait, one thumb · **no ladders, no rope**: Return home = chargin
 
 ## Pacing (robot, 2026-12-27, 5 careless players, median)
 Stone 12 min · Crystal 48 · Magma 88 · Heart 135 · ending ~190 min (range 114–272). Dives 60–140 s. 1–3 buys per dive home. Robot faint rate is high (50–80%: it ignores hazards); a careful human should faint far less.
+
+## Chapter 2: The Black Sea (2026-12-28, Mathias: "a whole new world afterwards with another type of incremental game")
+Unlocked by `meta.lampLit` (lamp ending → "Through the door ⛵"; also title + village buttons). Own save `deepward_sea_v1`. Clean new chapter: one currency **Light ✹**.
+- `js/sea-data.js` (all numbers/words), `js/sea.js` (pure sim: `stepSea(s, dt, target)`), `js/sea-render.js` (top-down pixel sea on the shared canvas, half-res darkness), `js/sea-main.js` (HUD `#seahud`, docked sheet `#sea-sheet`, Orla note/bottles `#seanote`, town view `#town`, sunrise).
+- Loop: hold a finger = boat sails there. 6 islands: Light it (✹) → machine makes ✹/s into the island store (cap = 75 s) → sail it home (hold) → dock banks it + buys Oars/Hold/Lantern/Hull. Old Pier unlocks **Light lines** (50%/100% straight home = the idle step). Spire ×1.5 all, Fog Bank clears fog + lantern ½ drain. **Sun Isle** = carry ✹30k in ONE trip ("Load light" at the dock) through eel water → SUNRISE ending.
+- Stakes: dark water drains the lantern (out = towed home, cargo lost); eels ripple 1.1 s then bite (−1 hull, −25% cargo; 0 hull = towed). Tied up at any island = sheltered. Offline: islands keep making ✹ up to 8 h.
+- Village grows: `buildSurface({town, dawn})` hill houses per island lit; `R.drawTown(t, dawn)`; villager line per island (`TOWN_LINES`).
+- Robot: `node tools/sea-pacing.mjs 4 0.7` → Sun Isle ~65 min (plays perfectly; a human ~1.5 h). Debug `window.__sea` (`s`, `give`, `tp`, `lightAll`, `town`, `sunrise`).
+- **New game** (title) wipes the mine AND the sea.

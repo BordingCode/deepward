@@ -259,3 +259,44 @@ h3 small { font-size: 12px; color: var(--dim); font-weight: 600; }
 
 #pack-box.bump { animation: bump .25s ease-out; }
 @keyframes bump { 40% { transform: scale(1.12); } }
+
+/* ---------- Chapter 2: the Black Sea ---------- */
+#seahud { position: absolute; inset: 0; pointer-events: none; display: none; }
+#seahud.on { display: block; }
+#seahud .bar { max-width: 560px; display: flex; align-items: center; gap: 8px; padding: 0 10px; }
+#seahud .bar:first-child { padding-top: calc(var(--safe-t) + 8px); }
+#seahud .bar.small { margin-top: 8px; }
+.chip.bank { flex: 1; font-size: 26px; align-items: center; }
+.chip.bank .ic { color: var(--amber); font-size: 22px; text-shadow: 0 0 8px #ffb84a88; }
+.chip.bank small { font-size: 14px; color: var(--dim); font-weight: 700; margin-left: auto; }
+#sea-hull { color: var(--red); font-size: 22px; text-shadow: var(--outline); white-space: nowrap; }
+#sea-holdbox.full { border-color: var(--amber); }
+#sea-holdbox.full b { color: var(--amber); }
+#sea-lantern { display: flex; align-items: center; gap: 6px; flex: 1; opacity: 0; transition: opacity .3s; }
+#sea-lantern.show { opacity: 1; }
+#sea-lantern .ic { color: #ffd27a; font-size: 18px; }
+#sea-lantern .track { flex: 1; height: 16px; background: #000c; border: 2px solid #4a3828; border-radius: 3px; position: relative; }
+#sea-lan-fill { position: absolute; left: 0; top: 0; bottom: 0; background: linear-gradient(#ffe8a0, #e8b24e); transition: width .15s linear; }
+#sea-lan-num { position: absolute; right: 6px; top: -1px; font-size: 13px; font-weight: 800; line-height: 16px; text-shadow: var(--outline); }
+#sea-lantern.low .track { animation: pulse .55s steps(2) infinite; }
+#sea-lantern.low #sea-lan-fill { background: linear-gradient(#ff9a5a, #c8522a); }
+#sea-sheet { position: absolute; left: 50%; bottom: calc(var(--safe-b) + 10px); transform: translate(-50%, 20px); width: min(94vw, 420px); background: #1d1622ee; border: 3px solid var(--edge); border-radius: 10px; box-shadow: 0 0 0 3px #000; padding: 10px 10px 8px; pointer-events: auto; opacity: 0; visibility: hidden; transition: opacity .2s, transform .2s, visibility 0s .2s; }
+#sea-sheet.open { opacity: 1; visibility: visible; transform: translate(-50%, 0); transition: opacity .2s, transform .2s; }
+#sea-sheet h3 { margin: 0 0 6px; font-size: 18px; text-align: center; }
+#sea-sheet h3 small { display: block; font-size: 13px; color: var(--dim); font-weight: 600; }
+#sea-sheet .tip { margin: 6px 0 0; font-size: 14px; color: var(--dim); text-align: center; }
+button.srow { display: flex; align-items: center; gap: 8px; width: 100%; margin-top: 6px; padding: 10px 12px; background: #120d16; border: 2px solid #4a3828; border-radius: 8px; font-size: 16px; text-align: left; box-shadow: 0 3px 0 #000; }
+button.srow:active { transform: translateY(2px); box-shadow: 0 1px 0 #000; }
+button.srow .sv { flex: 1; font-size: 14px; color: var(--dim); font-weight: 600; }
+button.srow b { white-space: nowrap; }
+button.srow.big-act { justify-content: space-between; font-size: 18px; border-color: var(--amber-d); }
+button.srow.sun { border-color: #c8a84a; }
+.pr { margin-left: auto; padding: 3px 8px; border-radius: 6px; font-weight: 800; white-space: nowrap; background: #000; }
+.pr.ok { color: #1a1206; background: var(--amber); }
+.pr.no { color: var(--red); }
+button.lookup { width: 100%; margin-top: 8px; padding: 9px; border: 0; border-radius: 8px; font-size: 15px; }
+.overlay { position: absolute; inset: 0; display: none; flex-direction: column; justify-content: flex-end; padding: 16px 12px calc(var(--safe-b) + 16px); pointer-events: auto; }
+.overlay.open { display: flex; }
+#seanote { justify-content: center; background: #0008; }
+.overlay .card h3 { margin: 0 0 8px; }
+.overlay .say { text-align: left; }

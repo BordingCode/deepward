@@ -1,6 +1,6 @@
 // Deepward pixel art, all generated in code at boot. 16×16 tiles, crisp scaling.
-import { T, TS, ORES, W, GROUND, SHAFT_X, TILES } from './data.js?v=17';
-import { RNG } from './rng.js?v=17';
+import { T, TS, ORES, W, GROUND, SHAFT_X, TILES } from './data.js?v=19';
+import { RNG } from './rng.js?v=19';
 
 const VARIANTS = 4;
 const mk = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
@@ -411,6 +411,14 @@ export function buildSurface(built = {}) {
     for (let k = 0; k < h; k++) { const wd = Math.max(1, Math.round((k / h) * 7)); g.fillRect(x - (wd >> 1), groundY - h + k, wd, 1); }
   }
   const lit = built.lit;
+  // Chapter 2: new homes climb the hill, one per island lit below
+  const HILL = [[17, 14], [26, 18], [14, 22], [29, 12], [19, 26], [24, 30]];
+  for (let k = 0; k < Math.min(built.town || 0, HILL.length); k++) {
+    const [tx, up] = HILL[k], x = tx * TS + 4, wd = 18 + (k % 2) * 6, hh = 14, y = groundY - up - hh;
+    px(g, x, y, ['#5a4a5a', '#4a4a62', '#5a4a44'][k % 3], wd, hh + up);
+    for (let q = 0; q < 7; q++) px(g, x - 2 + q, y - 7 + q, ['#6a3a3a', '#3a4a6a', '#5a5a3a'][k % 3], wd + 4 - 2 * q, 1);
+    px(g, x + 4, y + 4, '#ffe08a', 4, 4); if (wd > 20) px(g, x + 14, y + 4, '#ffe08a', 4, 4);
+  }
   const house = (tx, tw, hh, wall, roof, lights = true) => {
     const x = tx * TS, wd = tw * TS, y = groundY - hh;
     px(g, x, y, wall, wd, hh);

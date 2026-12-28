@@ -2,18 +2,19 @@
 import {
   TS, ORES, ORE_KEYS, TILES, BRANCHES, TREE, BOONS, TAGS, MILESTONES, JOURNAL, LAYERS, TIER_NAMES,
   SMELT_RATE, HEAT_MAX, HEAT_RULES, EVENTS, GROUND, PEOPLE, PAGES, layerIndex,
-} from './data.js?v=17';
+} from './data.js?v=19';
 import {
   createMeta, nodeState, buyNode, lvl, perks, startOptions, smelt, mergeMeta, affordableCount, boonPool, setHeat, canAfford,
-} from './meta.js?v=17';
+} from './meta.js?v=19';
 import {
   createRun, step, toggleRecall, packCount, depthOf, packFull, addOre, pickBoon, rerollOffer, makeOffer,
   serializeRun, deserializeRun, boonDef, declineOffer, SAVE_VERSION,
-} from './world.js?v=17';
-import { buildArt, buildSurface } from './art.js?v=17';
-import { nodeIcon, personIcon } from './icons.js?v=17';
-import { createRenderer } from './render.js?v=17';
-import { sfx, unlockAudio, isMuted, setMuted } from './audio.js?v=17';
+} from './world.js?v=19';
+import { buildArt, buildSurface } from './art.js?v=19';
+import { nodeIcon, personIcon } from './icons.js?v=19';
+import { createRenderer } from './render.js?v=19';
+import { sfx, unlockAudio, isMuted, setMuted } from './audio.js?v=19';
+import { initSea, enter as enterSea, leave as leaveSea, seaFrame, seaLoad, seaReset, seaSave, seaTown, seaDawn } from './sea-main.js?v=19';
 
 const SAVE_KEY = 'deepward_save_v5';
 const STEP = 1 / 60;
@@ -55,7 +56,7 @@ function refreshSurface() {
   R.surface = buildSurface({
     smithy: any('pick'), lamps: any('lamp'), store: any('pack'), workshop: any('gear'), shrine: any('boons'),
     smelter: L('smelter') > 0, rig: L('rig') > 0, waystone: L('way1') > 0, lit: meta.heartBroken,
-    flags: Object.keys(meta.badges).filter((k) => meta.badges[k]).length, sun: meta.lampLit,
+    flags: Object.keys(meta.badges).filter((k) => meta.badges[k]).length, sun: meta.lampLit, town: seaTown(), dawn: seaDawn(),
   });
 }
 
@@ -88,6 +89,17 @@ function bindPointer(canvas) {
   canvas.addEventListener('pointercancel', end);
   canvas.addEventListener('lostpointercapture', end);
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+}
+// Chapter 2 steering: the finger is where the boat goes; keys push it
+function seaTarget(V) {
+  if (stick.active) return V.toWorld(stick.x, stick.y);
+  const b = window.__sea && window.__sea.s && window.__sea.s.boat;
+  if (!b) return null;
+  if (forcedDir || keys.size) {
+    const d = forcedDir || [...keys][0], v = { left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1] }[d];
+    return v ? { x: b.x + v[0] * 40, y: b.y + v[1] * 40 } : null;
+  }
+  return null;
 }
 function axisDir(dx, dy) { return Math.abs(dx) > Math.abs(dy) ? (dx < 0 ? 'left' : 'right') : (dy < 0 ? 'up' : 'down'); }
 function currentDir() {
@@ -312,19 +324,22 @@ function newDive(start = meta.start) {
 function renderTitle() {
   const midRun = run && !run.done;
   const btns = [];
+  if (meta.lampLit) btns.push('<button id="b-sea" class="big">The Black Sea ⛵</button>');
   if (midRun) btns.push('<button id="b-continue" class="big">Continue the dive</button>');
   else if (meta.stats.runs > 0) btns.push('<button id="b-village" class="big">To the village</button>');
   else btns.push('<button id="b-start" class="big">Start digging</button>');
-  if (meta.stats.runs > 0 || midRun) btns.push('<button id="b-reset" class="ghost big">Start over</button>');
+  if (meta.stats.runs > 0 || midRun) btns.push('<button id="b-reset" class="ghost big">New game</button>');
   $('#title-btns').innerHTML = btns.join('') + (hadOldSave && meta.stats.runs === 0 ? '<p class="tip">New version: old saves start fresh.</p>' : '');
   const on = (id, fn) => { const b = $(id); if (b) b.onclick = () => { unlockAudio(); sfx.click(); fn(); }; };
   on('#b-continue', () => { R.cam.init = false; startPlay(); });
   on('#b-village', () => renderVillage());
+  on('#b-sea', () => enterSea());
   on('#b-start', () => newDive(0));
   on('#b-reset', () => {
-    if (!confirm('Start over? All stored ore, upgrades and milestones will be lost.')) return;
-    meta = createMeta(); run = null; refreshSurface(); save(); newDive(0);
+    if (!confirm('Start a new game? Everything is wiped: ore, upgrades, milestones and the sea.')) return;
+    meta = createMeta(); run = null; seaReset(); refreshSurface(); save(); newDive(0);
   });
+  leaveSea();
   screen = 'title'; show('title');
 }
 
@@ -541,6 +556,7 @@ function renderVillage() {
   $('#start-pick').innerHTML = opts.length > 1 ? `<span>Start at:</span>${opts.map((d) => `<button data-start="${d}" class="${meta.start === d ? 'on' : ''}">${d === 0 ? 'Surface' : d + ' m'}</button>`).join('')}` : '';
   for (const b of document.querySelectorAll('[data-start]')) b.onclick = () => { meta.start = +b.dataset.start; sfx.click(); save(); renderVillage(); };
   $('#village-go').textContent = `Start a new dive ⇣${meta.heat ? ` (Heat ${meta.heat})` : ''}`;
+  $('#village-sea').style.display = meta.lampLit ? 'block' : 'none';
   show('village');
 }
 
@@ -561,8 +577,10 @@ function startEnding(e) {
     ${lamp && first ? `<p class="e3">Orla's lamp came home.</p>` : ''}
     <p class="e3">${e.heat ? `Heat ${e.heat} beaten! 🏅 New boon: <b>${esc((BOONS.find((b) => b.pool === 'heat' + e.heat) || {}).name || '')}</b><br>` : ''}${st.runs} dives · ${st.faints} faints · ${Math.max(1, Math.round(st.playTime / 60))} minute${Math.round(st.playTime / 60) > 1 ? 's' : ''}</p>
     <p class="e4">${!lamp && !meta.lampLit ? 'The Heart was a lid. Dig deeper.' : `${meta.heatMax > (e.heat || 0) ? `<b>Heat ${Math.min(HEAT_MAX, (e.heat || 0) + 1)}</b> unlocked.` : 'Every Heat beaten!'} Thanks for playing.`}</p>
-    <button id="ending-next" class="big">Back to the village</button>`;
+    ${lamp ? '<p class="e4">Under the lamp, a door opened.</p><button id="ending-sea" class="big">Through the door ⛵</button>' : ''}
+    <button id="ending-next" class="big ${lamp ? 'ghost' : ''}">Back to the village</button>`;
   $('#ending-next').onclick = () => { sfx.click(); showSummary(e); };
+  if ($('#ending-sea')) $('#ending-sea').onclick = () => { sfx.click(); enterSea(); };
   show('ending');
 }
 
@@ -572,6 +590,7 @@ function wire() {
   rb.addEventListener('contextmenu', (e) => e.preventDefault());
   $('#summary-next').onclick = () => { sfx.click(); renderVillage(); };
   $('#village-go').onclick = () => { unlockAudio(); sfx.click(); newDive(); };
+  $('#village-sea').onclick = () => { unlockAudio(); sfx.click(); enterSea(); };
   $('#offer-skip').onclick = () => { if (run && declineOffer(run)) { sfx.click(); handleEvents(); } };
   $('#offer-reroll').onclick = () => { if (run && rerollOffer(run)) { handleEvents(); showOffer(); } };
   for (const b of document.querySelectorAll('#vtabs button')) b.onclick = () => { sfx.click(); vtab = b.dataset.tab; renderVillage(); };
@@ -579,6 +598,17 @@ function wire() {
   const setIcon = () => { mute.textContent = isMuted() ? '🔇' : '🔊'; mute.classList.toggle('off', isMuted()); };
   mute.onclick = () => { setMuted(!isMuted()); setIcon(); };
   setIcon();
+  const smute = $('#sea-mute');
+  const setSIcon = () => { smute.textContent = isMuted() ? '🔇' : '🔊'; smute.classList.toggle('off', isMuted()); };
+  setSIcon();
+  initSea({
+    R, sfx, toast, show,
+    setScreen: (v) => { screen = v; },
+    toTitle: () => renderTitle(),
+    toggleMute: () => { setMuted(!isMuted()); setIcon(); setSIcon(); },
+    refreshSurface,
+    target: (V) => seaTarget(V),
+  });
   $('#menu-btn').onclick = () => { save(); renderTitle(); };
 }
 
@@ -613,7 +643,9 @@ function frame(now) {
   let n = 0;
   while (acc >= STEP && n < 8) { update(STEP); acc -= STEP; n++; }
   if (n >= 8) acc = 0;
-  if (screen === 'ending') {
+  if (screen === 'sea') {
+    seaFrame(dt);
+  } else if (screen === 'ending') {
     R.drawEnding(endT);
     const el = $('#ending-text');
     el.dataset.stage = endT > 9 ? 4 : endT > 7 ? 3 : endT > 5 ? 2 : endT > 2.5 ? 1 : 0;
@@ -632,12 +664,13 @@ function boot() {
   addEventListener('resize', () => R.resize());
   bindPointer(canvas);
   wire();
+  seaLoad();
   const loaded = loadSave();
   if (loaded) { meta = loaded.meta; run = loaded.run; }
   refreshSurface();
   if (!run) { run = createRun(meta, { start: 0 }); run.done = { kind: 'backdrop' }; }
   renderTitle();
-  document.addEventListener('visibilitychange', () => { if (document.hidden) save(); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { save(); seaSave(); } });
   requestAnimationFrame(frame);
   window.__dw = {
     get run() { return run; }, get meta() { return meta; }, get screen() { return screen; },

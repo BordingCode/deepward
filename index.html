@@ -15,7 +15,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Tiny5&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/main.css?v=17">
+  <link rel="stylesheet" href="css/main.css?v=19">
 </head>
 <body>
   <div id="app">
@@ -77,6 +77,7 @@
           <div id="node-info"></div>
           <div id="start-pick"></div>
           <button id="village-go" class="big go">Start a new dive ⇣</button>
+          <button id="village-sea" class="big ghost">The Black Sea ⛵</button>
         </div>
       </div>
     </section>
@@ -84,6 +85,23 @@
     <section id="ending" class="panel">
       <div id="ending-text"></div>
     </section>
+
+    <div id="seahud">
+      <div class="bar">
+        <div class="chip bank"><span class="ic">✹</span><b id="sea-bank">0</b><small id="sea-rate"></small></div>
+        <div id="sea-hull"></div>
+        <button id="sea-mute" class="icon" aria-label="Sound on/off">🔊</button>
+        <button id="sea-menu" class="icon" aria-label="Menu">☰</button>
+      </div>
+      <div class="bar small">
+        <div class="chip" id="sea-holdbox"><span class="ic">Hold</span><b id="sea-hold">0/40</b></div>
+        <div id="sea-lantern"><span class="ic">✹</span><div class="track"><div id="sea-lan-fill"></div><span id="sea-lan-num"></span></div></div>
+      </div>
+      <div id="sea-sheet"></div>
+    </div>
+
+    <div id="town" class="overlay"><div class="card"><div id="town-body"></div><button id="town-back" class="big">Back to the sea</button></div></div>
+    <div id="seanote" class="overlay"><div class="card"><div id="seanote-body"></div><button id="seanote-ok" class="big">OK</button></div></div>
 
     <div id="toast"></div>
   </div>
@@ -100,7 +118,7 @@
       }
     }, 4000);
   </script>
-  <script type="module" src="js/main.js?v=17"></script>
+  <script type="module" src="js/main.js?v=19"></script>
   <script>
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });

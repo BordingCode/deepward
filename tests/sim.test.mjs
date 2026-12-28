@@ -440,3 +440,63 @@ test('rare rooms: vault, camp and the mole who trades a boon for 8 ore', () => {
   assert.ok(pickBoon(w, w.offer.cards[0]));
   assert.equal(packCount(w.pack.slots), 2);
 });
+
+// ---------- Chapter 2: the Black Sea ----------
+import { createSea, stepSea, lightIsland, buyDock, carryLight, applyOffline, serializeSea, loadSea, holdMax, prod } from '../js/sea.js';
+import { ISLANDS as SEA_ISLES, SUN_NEED, DOCK as SEA_DOCK } from '../js/sea-data.js';
+
+test('sea: light Moss Isle with Orla\'s starting light, it makes light into its store', () => {
+  const s = createSea();
+  s.boat.x = 150; s.boat.y = 925;
+  stepSea(s, 1 / 60, null);
+  assert.equal(s.at, 'moss');
+  assert.ok(lightIsland(s, 'moss'));
+  assert.equal(s.isl.moss.lit, true);
+  for (let i = 0; i < 600; i++) stepSea(s, 1 / 60, null);
+  assert.ok(s.boat.hold > 0, 'docked boat loads the store');
+});
+
+test('sea: lantern runs out in dark water -> towed home, cargo lost', () => {
+  const s = createSea();
+  s.boat.x = 240; s.boat.y = 600; s.boat.hold = 30;
+  let towed = false;
+  for (let i = 0; i < 60 * 15 && !towed; i++) { stepSea(s, 1 / 60, { x: 240, y: 560 }); towed = s.events.some((e) => e.type === 'towed'); s.events.length = 0; }
+  assert.ok(towed);
+  assert.equal(s.boat.hold, 0);
+  assert.ok(Math.abs(s.boat.y - SEA_DOCK.y) < 40);
+});
+
+test('sea: dock upgrades only at the dock; banking happens there', () => {
+  const s = createSea();
+  s.bank = 100; s.boat.hold = 20;
+  s.boat.x = SEA_DOCK.x; s.boat.y = SEA_DOCK.y - 10;
+  for (let i = 0; i < 120; i++) stepSea(s, 1 / 60, null);
+  assert.equal(s.boat.hold, 0);
+  assert.ok(s.bank >= 119);
+  assert.ok(buyDock(s, 'hold'));
+  assert.equal(holdMax(s), 90);
+});
+
+test('sea: Sun Isle needs the light carried in one trip', () => {
+  const s = createSea();
+  for (const i of SEA_ISLES) if (!i.final) { s.isl[i.id].lit = true; s.isl[i.id].lv = 1; }
+  s.up.hold = 8; s.bank = SUN_NEED + 10;
+  s.boat.x = SEA_DOCK.x; s.boat.y = SEA_DOCK.y - 10; stepSea(s, 1 / 60, null);
+  assert.ok(carryLight(s) >= SUN_NEED);
+  stepSea(s, 1 / 60, null);
+  assert.ok(s.boat.hold >= SUN_NEED, 'carried light is not banked back right away');
+  s.boat.x = 250; s.boat.y = 180; stepSea(s, 1 / 60, null);
+  assert.equal(s.at, 'sun');
+  assert.ok(lightIsland(s, 'sun'));
+  assert.equal(s.sunLit, true);
+});
+
+test('sea: time away fills stores (capped) and survives save/load', () => {
+  const s = createSea();
+  s.isl.moss.lit = true; s.isl.moss.lv = 1;
+  const g = applyOffline(s, 3600);
+  assert.ok(g > 0 && s.isl.moss.store <= prod(s, 'moss') * 75 + 30);
+  const back = loadSea(serializeSea(s));
+  assert.equal(back.isl.moss.lit, true);
+  assert.equal(back.bank, s.bank);
+});

@@ -2,7 +2,7 @@
 // milestones, journal, Heat. Pure (no DOM).
 import {
   PAGES, ORE_KEYS, TREE, BOONS, MILESTONES, OIL_BASE, PACK_BASE, HEARTS, GAS_FUSE, SMELT_RATE, LAYERS, HEAT_MAX,
-} from './data.js?v=17';
+} from './data.js?v=19';
 
 export function createMeta() {
   return {
