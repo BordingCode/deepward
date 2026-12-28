@@ -14,7 +14,7 @@ Read `~/cc/gamedev-kb/INDEX.md` before changing game code.
 - `js/icons.js` — 12×12 pixel icons per upgrade node (`MAP` id → icon + accent).
 - `js/main.js` — input, HUD, boon cards, summary, village tabs (Upgrades = visual icon tree per branch via `treeLayout`, tap a tile → card + Buy in the sticky dive bar / Milestones & journal + smelter + Heat), ending.
 - `tools/pacing.mjs` — **pacing robot**: plays the whole game (dives + buying). `node tools/pacing.mjs [players] [maxDives] [careful|careless]`.
-- Tests: `node --test tests/` (49 tests).
+- Tests: `node --test tests/` (56 tests).
 - Debug: `window.__dw` — `state()`, `run`, `meta`, `tp(x,y)`, `give(ore,n)`, `oil(v)`, `store({coal:5})`, `recall()`, `hold('down')`, `unlock(true|false)` (max/clear whole web), `offer()`, `heart()` (teleport next to the Heart), `village()`.
 - **Deploy:** `tools/bump.sh` (bumps every `?v=` + SW cache), commit, push. Live: https://bordingcode.github.io/deepward/
 - Save key `deepward_save_v5` = `{v:5, meta, run}`. v1–v4 saves are deleted (title says old saves start fresh).
@@ -52,6 +52,15 @@ Unlocked by `meta.lampLit` (lamp ending → "Through the door ⛵"; also title +
 - **New game** (title) wipes the mine AND the sea.
 - **Glow fish** (Mathias: "long waiting time, can I speed up farming manually?"): up to 14 drift in dark water; sailing through scoops ✹ into the hold = max(4, 4 s of total ✹/s) × (1 + 2·danger). Active play beats waiting; eels + lantern are the price.
 - **Never stuck** (Mathias spent his 30 ✹ on Hold first): with no island lit, the bank refills to 30; dock upgrades hidden until Moss Isle is lit; `#sea-goal` line ("Light Moss Isle", "Bring the light home", "Collect ✹ at …") + arrow guide the first 3 islands.
+
+### Black Sea v2 (2026-12-28, Mathias: Valley "boring and one dimensional" → build the depth plan into the sea)
+- **Each island works differently** (task block in its sheet, live meters by id): Moss = harvest the bloom at its peak (6 s pulse, brightness² × 40 s of output, regrows 18 s) · Kiln = stoke (+0.14±0.06 heat, ×1→×3 output, past the line it CRACKS for 35 s) · Reef = nets fill while away, haul them; after 40 s 1.5%/s chance they tear · Pier = buy lantern buoys, drop them (HUD button) in dark water = permanent light r36 · Spire = aim a ×2 beam at ONE island (replaces ×1.5 all) · Fog Bank = bellows blow fog away (+8 s a pump, max 180).
+- **2 build slots per island**: lamp tower (light ×1.5 radius) / big store (cap ×2) / eel trap (no eels within 150) / jetty (load ×3 + mend hull) / glow pond (fish gather).
+- **Crew** join when their island is lit (Pip fish ×1.5, Brann +1♥/20 s, Biscuit eel warning ×1.5, Tobb lantern −30% drain), 2 seats, swap at the dock.
+- **Boat parts** from wrecks (pick 1 of 2; `s.offer` pauses the sim), 2 fitted: sail, harpoon (spears an eel every 6 s, drives off the Old One), wide net, big lantern, iron hull.
+- **Sea events** every 60–110 s once an island is lit: wreck (first one early after island 2), storm (22 s push), glow-fish swarm.
+- **The Old One**: north of y 470 in the dark it hunts the boat, rings a 1.3 s warning, lunges (−2♥, −40% cargo), can't enter light.
+- **Sail again** (dock, after sunrise) restarts only the sea. Robot `node tools/sea-pacing.mjs 6 0.5` → Sun Isle ~50 min (tasks ≈ 25% faster than `notasks`). Debug `__sea.event()`, `__sea.wreck()`.
 
 ## Chapter 3: The Valley (2026-12-28, after Mathias finished the Black Sea: "another extension" + earlier "too simple": wanted islands that differ, trade-offs, events, crew)
 Unlocked by `sea.sunLit` (sunrise ending → "Into the valley ☀"; title button). Own save `deepward_valley_v1`. Town-builder through the seasons on a fixed 12×22 tile map (`makeMap(7)`: river, forests, rocks, 6 ruins, Sun Hill at the top, village at the bottom, frost elsewhere).

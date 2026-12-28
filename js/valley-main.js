@@ -1,11 +1,11 @@
 // Deepward Chapter 3 — the Valley screen: HUD, tap-a-tile sheet, ruins + trades, helpers, ending.
-import { VW, VH, SEASONS, SEASON_LEN, BUILD, bdef, TER, HELPERS, RELICS, VALLEY_LINES, VALLEY_INTRO, BELL_END } from './valley-data.js?v=27';
+import { VW, VH, SEASONS, SEASON_LEN, BUILD, bdef, TER, HELPERS, RELICS, VALLEY_LINES, VALLEY_INTRO, BELL_END } from './valley-data.js?v=28';
 import {
   createValley, loadValley, serializeValley, stepValley, rates, room, storeCap, canBuild, build, demolish, placeHelper, salvage, choose,
   staffing, rateAt, helperAt, chop, idx, inside, seasonOf, HOME, HILL, heatUse, count,
-} from './valley.js?v=27';
-import { createValleyView } from './valley-render.js?v=27';
-import { personIcon } from './icons.js?v=27';
+} from './valley.js?v=28';
+import { createValleyView } from './valley-render.js?v=28';
+import { personIcon } from './icons.js?v=28';
 
 const KEY = 'deepward_valley_v1';
 const $ = (q) => document.querySelector(q);

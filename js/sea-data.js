@@ -64,7 +64,7 @@ export const TOWN_LINES = {
   spire: ['brann', 'The windows sparkle now. The windows have never sparkled.'],
   fog: ['cat', 'Biscuit stares down the shaft. Biscuit approves.'],
 };
-export const GIFT_TEXT = { lines: 'Light lines unlocked', prism: 'All islands ×1.5', fog: 'Fog cleared' };
+export const GIFT_TEXT = { lines: 'Light lines + buoys', prism: 'Beam ×2 on one island', fog: 'Bellows blow the fog away' };
 export const ORLA_END = ['You took your time.', 'I sent bottles.'];
 
 // glow fish: drift in dark water; sail through to scoop light into the hold (active farming)
@@ -72,3 +72,60 @@ export const FISH_MAX = 14;       // alive at once
 export const FISH_EVERY = 1.6;    // seconds between new ones
 export const FISH_SECS = 4;       // worth = this many seconds of your total ✹/s (min FISH_MIN), ×(1 + 2·danger)
 export const FISH_MIN = 4;
+
+// ---------- v2: every island works differently ----------
+// Moss Isle: harvest the bloom at its brightest (gain = brightness² × BLOOM.s seconds of production)
+export const BLOOM = { cycle: 6, s: 40, regrow: 18 };
+// Kiln Rock: stoke for up to ×3; past the red line it cracks and stops
+export const KILN = { add: 0.14, jitter: 0.06, decay: 0.005, crackS: 35, maxMul: 3 };
+// Eel Reef: nets catch while you're away, but the longer they sit the likelier they tear
+export const NETS = { rate: 0.9, safe: 40, tear: 0.015, max: 150 };
+// Old Pier: lantern buoys you drop in dark water (a small safe light)
+export const BUOY = { r: 36, costs: [150, 500, 1400, 3500, 8000] };
+// Crystal Spire: aim the beam at one island (×2 there)
+export const BEAM_MUL = 2;
+// Fog Bank: pump the bellows to blow the fog away for a while
+export const BELLOWS = { add: 8, max: 180 };
+
+// build slots on every lit island: pick 2 of 5 (you can't have everything everywhere)
+export const SLOTS = 2;
+export const SLOT_BUILDS = [
+  { id: 'tower', name: 'Lamp tower', desc: 'Light reaches 50% further' },
+  { id: 'store', name: 'Big store', desc: 'Stores ×2' },
+  { id: 'trap', name: 'Eel trap', desc: 'No eels near this island' },
+  { id: 'jetty', name: 'Jetty', desc: 'Loads 3× faster, mends the hull' },
+  { id: 'pond', name: 'Glow pond', desc: 'Glow fish gather here' },
+];
+export const slotCost = (i, n) => Math.max(40, Math.round((i.cost || 25) * (n === 0 ? 0.5 : 1.2)));
+export const TOWER_MUL = 1.5, TRAP_R = 150;
+
+// crew: they join as you light islands; 2 seats in the boat
+export const SEATS = 2;
+export const CREW = [
+  { id: 'pip', name: 'Pip', from: 'moss', desc: 'Glow fish worth ×1.5' },
+  { id: 'brann', name: 'Brann', from: 'kiln', desc: 'Patches 1♥ every 20 s' },
+  { id: 'cat', name: 'Biscuit', from: 'reef', desc: 'Eels show themselves longer' },
+  { id: 'tobb', name: 'Old Tobb', from: 'pier', desc: 'Lantern lasts 30% longer' },
+];
+// boat parts: found in wrecks; 2 fitted at a time
+export const PART_SLOTS = 2;
+export const PARTS = [
+  { id: 'sail', name: 'Sail', desc: '+25% speed' },
+  { id: 'harpoon', name: 'Harpoon', desc: 'Spears an eel every 6 s' },
+  { id: 'net', name: 'Wide net', desc: 'Scoops fish from 2× as far' },
+  { id: 'bigLamp', name: 'Big lantern', desc: '+40% lantern' },
+  { id: 'iron', name: 'Iron hull', desc: '+1♥, bites take less' },
+];
+// things that happen at sea (one at a time)
+export const EVENT_EVERY = [60, 110];
+export const STORM = { dur: 22, push: 20 };
+export const SWARM = { n: 14, r: 50 };
+// the Old One: a huge eel in the deep water north of OLD_Y. It can't enter light.
+export const OLD = { y: 470, speed: 30, warn: 1.3, hit: 24, dmg: 2, loss: 0.4, rest: 3.5, flee: 10 };
+
+export const CREW_LINES = {
+  pip: 'Pip climbs aboard. "I\'ll spot the fishies!"',
+  brann: 'Brann brings a hammer. "Boats are just upside-down roofs."',
+  cat: 'Biscuit is in the boat. Nobody invited Biscuit.',
+  tobb: 'Old Tobb takes an oar. "Orla rowed like a mad thing. I\'ll do it properly."',
+};

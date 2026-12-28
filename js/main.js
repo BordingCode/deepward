@@ -2,20 +2,20 @@
 import {
   TS, ORES, ORE_KEYS, TILES, BRANCHES, TREE, BOONS, TAGS, MILESTONES, JOURNAL, LAYERS, TIER_NAMES,
   SMELT_RATE, HEAT_MAX, HEAT_RULES, EVENTS, GROUND, PEOPLE, PAGES, layerIndex,
-} from './data.js?v=27';
+} from './data.js?v=28';
 import {
   createMeta, nodeState, buyNode, lvl, perks, startOptions, smelt, mergeMeta, affordableCount, boonPool, setHeat, canAfford,
-} from './meta.js?v=27';
+} from './meta.js?v=28';
 import {
   createRun, step, toggleRecall, packCount, depthOf, packFull, addOre, pickBoon, rerollOffer, makeOffer,
   serializeRun, deserializeRun, boonDef, declineOffer, SAVE_VERSION,
-} from './world.js?v=27';
-import { buildArt, buildSurface } from './art.js?v=27';
-import { nodeIcon, personIcon } from './icons.js?v=27';
-import { createRenderer } from './render.js?v=27';
-import { sfx, unlockAudio, isMuted, setMuted } from './audio.js?v=27';
-import { initValley, enterValley, leaveValley, valleyFrame, valleyLoad, valleyReset, valleySave } from './valley-main.js?v=27';
-import { initSea, enter as enterSea, leave as leaveSea, seaFrame, seaLoad, seaReset, seaSave, seaTown, seaDawn } from './sea-main.js?v=27';
+} from './world.js?v=28';
+import { buildArt, buildSurface } from './art.js?v=28';
+import { nodeIcon, personIcon } from './icons.js?v=28';
+import { createRenderer } from './render.js?v=28';
+import { sfx, unlockAudio, isMuted, setMuted } from './audio.js?v=28';
+import { initValley, enterValley, leaveValley, valleyFrame, valleyLoad, valleyReset, valleySave } from './valley-main.js?v=28';
+import { initSea, enter as enterSea, leave as leaveSea, seaFrame, seaLoad, seaReset, seaSave, seaTown, seaDawn } from './sea-main.js?v=28';
 
 const SAVE_KEY = 'deepward_save_v5';
 const STEP = 1 / 60;

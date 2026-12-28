@@ -520,6 +520,89 @@ test('sea: glow fish appear in dark water and sailing through one fills the hold
   assert.ok(s.events.some((e) => e.type === 'fish'));
 });
 
+// ---------- Black Sea v2: island tasks, slots, crew, parts, events, the Old One ----------
+import * as SEA2 from '../js/sea.js';
+import { KILN as SKILN, BUOY as SBUOY, OLD as SOLD } from '../js/sea-data.js';
+const seaAt = (id) => { const s = createSea(); for (const i of SEA_ISLES) if (!i.final) { s.isl[i.id].lit = true; s.isl[i.id].lv = 2; } s.isl.reef.netT = 0; s.isl.spire.aim = 'kiln'; const i = SEA_ISLES.find((q) => q.id === id); s.boat.x = i.x; s.boat.y = i.y + i.land + 8; stepSea(s, 1 / 60, null); assert.equal(s.at, id); return s; };
+
+test('sea2: moss bloom pays more at its peak than off-peak', () => {
+  const a = seaAt('moss'), b = seaAt('moss');
+  a.isl.moss.bloomT = 3; b.isl.moss.bloomT = 0.4;   // cycle 6: peak at 3
+  const pa = SEA2.harvestBloom(a), pb = SEA2.harvestBloom(b);
+  assert.ok(pa > pb * 3, `${pa} vs ${pb}`);
+  assert.ok(a.isl.moss.bloomT < 0, 'regrows');
+  assert.equal(SEA2.harvestBloom(a), 0);
+});
+
+test('sea2: stoking the kiln raises output; overheat cracks it', () => {
+  const s = seaAt('moss');
+  s.boat.x = 352; s.boat.y = 836 + 26; stepSea(s, 1 / 60, null);
+  const p0 = prod(s, 'kiln');
+  SEA2.stoke(s); SEA2.stoke(s);
+  assert.ok(prod(s, 'kiln') > p0 * 1.3);
+  s.isl.kiln.heat = 0.99; SEA2.stoke(s);
+  assert.ok(s.isl.kiln.crackT > 0);
+  assert.equal(prod(s, 'kiln'), 0);
+});
+
+test('sea2: reef nets fill over time and can be hauled', () => {
+  const s = seaAt('reef');
+  s.isl.reef.netT = 30;
+  const n = SEA2.haulNets(s);
+  assert.ok(n > 0);
+  assert.equal(s.isl.reef.netT, 0);
+});
+
+test('sea2: a dropped buoy lights the water around it', () => {
+  const s = createSea();
+  s.buoysOwned = 1; s.boat.x = 240; s.boat.y = 600; stepSea(s, 1 / 60, null);
+  assert.ok(s.inDark);
+  assert.ok(SEA2.dropBuoy(s));
+  assert.ok(SEA2.inLight(s, 240 + SBUOY.r * 0.5, 600));
+  assert.equal(SEA2.buoysLeft(s), 0);
+});
+
+test('sea2: the spire beam doubles one island; slots: store doubles the cap', () => {
+  const s = seaAt('spire');
+  const before = prod(s, 'moss');
+  assert.ok(SEA2.aimBeam(s, 'moss'));
+  assert.ok(Math.abs(prod(s, 'moss') - before * 2) < 1e-9);
+  const m = seaAt('moss'); m.bank = 1e6;
+  const c0 = SEA2.cap(m, 'moss');
+  assert.ok(SEA2.buildSlot(m, 'moss', 'store'));
+  assert.equal(SEA2.cap(m, 'moss'), c0 * 2);
+  assert.ok(SEA2.buildSlot(m, 'moss', 'tower'));
+  assert.equal(SEA2.buildSlot(m, 'moss', 'jetty'), false, 'only 2 slots');
+});
+
+test('sea2: lighting an island brings its crew; a wreck offers boat parts', () => {
+  const s = createSea();
+  s.boat.x = 150; s.boat.y = 925; stepSea(s, 1 / 60, null);
+  lightIsland(s, 'moss');
+  assert.ok(s.crew.includes('pip'));
+  s.wreck = { x: 240, y: 700 }; s.boat.x = 240; s.boat.y = 700; s.boat.lantern = 99;
+  stepSea(s, 1 / 60, null);
+  assert.ok(s.offer && s.offer.cards.length === 2);
+  assert.ok(SEA2.chooseWreck(s, 0));
+  assert.equal(s.parts.length, 1);
+  const back = loadSea(serializeSea(s));
+  assert.deepEqual(back.parts, s.parts);
+  assert.deepEqual(back.crew, s.crew);
+});
+
+test('sea2: the Old One lunges in deep water; a harpoon drives it off', () => {
+  const run = (parts) => {
+    const s = createSea(); s.parts = parts; s.partsOwned = Object.fromEntries(parts.map((p) => [p, true]));
+    s.boat.x = 240; s.boat.y = 300; s.boat.hull = 6; s.up.hull = 3; s.old.x = 240; s.old.y = 250;
+    let hit = false, fled = false;
+    for (let i = 0; i < 60 * 6; i++) { s.boat.lantern = 99; s.eels.length = 0; stepSea(s, 1 / 60, null); for (const e of s.events) { if (e.type === 'bite' && e.big) hit = true; if (e.type === 'old_harpoon') fled = true; } s.events.length = 0; }
+    return { hit, fled };
+  };
+  assert.ok(run([]).hit, 'it strikes a still boat');
+  const h = run(['harpoon']);
+  assert.ok(h.fled && !h.hit);
+});
+
 // ---------- Chapter 3: the Valley ----------
 import { createValley, stepValley, build as vBuild, canBuild, rates as vRates, room as vRoom, salvage as vSalvage, choose as vChoose, idx as vIdx, placeHelper, HOME as VHOME, HILL as VHILL } from '../js/valley.js';
 import { SEASON_LEN, VW as VWID, VH as VHGT } from '../js/valley-data.js';

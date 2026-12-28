@@ -1,6 +1,6 @@
 // Deepward Chapter 2 — draws the Black Sea (top-down pixel art) onto the shared screen canvas.
-import { SEA_W, SEA_H, DOCK, ISLE_R, ISLANDS, BOTTLES, EEL_WARN, EEL_HIT, LINE_FRAC } from './sea-data.js?v=27';
-import { cap, prod } from './sea.js?v=27';
+import { SEA_W, SEA_H, DOCK, ISLE_R, ISLANDS, BOTTLES, EEL_WARN, EEL_HIT, LINE_FRAC, BUOY, OLD, isle } from './sea-data.js?v=28';
+import { cap, prod, isleR, bloomBright, fogGone, hasSlot } from './sea.js?v=28';
 
 const mk = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
 const px = (g, x, y, col, w = 1, h = 1) => { g.fillStyle = col; g.fillRect(x, y, w, h); };
@@ -87,7 +87,8 @@ export function createSeaView(R) {
     const W = R.gw, H = R.gh;
     if (buf.width !== W || buf.height !== H) { buf.width = W; buf.height = H; light.width = Math.ceil(W / 2); light.height = Math.ceil(H / 2); }
     const b = s.boat;
-    const tx = b.x - W / 2, ty = b.y - H * 0.55;
+    V.focus = (V.focus ?? 0.55) + ((opts.sheet ? 0.28 : 0.55) - (V.focus ?? 0.55)) * Math.min(1, dt * 4);
+    const tx = b.x - W / 2, ty = b.y - H * V.focus;
     if (!V.cam.init) { V.cam.x = tx; V.cam.y = ty; V.cam.init = true; }
     const k = 1 - Math.pow(0.002, dt);
     V.cam.x += (tx - V.cam.x) * k; V.cam.y += (ty - V.cam.y) * k;
@@ -135,6 +136,13 @@ export function createSeaView(R) {
       for (let d = 0; d < L; d += 4) { const f = d / L; px(g, Math.round(x0 + (x1 - x0) * f), Math.round(y0 + (y1 - y0) * f), st.line > 1 ? '#c8a84a' : '#7a6a3a'); }
       for (let q = 0; q < 3; q++) { const f = ((t * 0.25 * st.line + q / 3) % 1); px(g, Math.round(x0 + (x1 - x0) * f) - 1, Math.round(y0 + (y1 - y0) * f) - 1, '#fff0a0', 3, 3); }
     }
+    // the spire's beam
+    if (s.isl.spire.lit && s.isl.spire.aim && !s.sunLit) {
+      const a = isle('spire'), z = isle(s.isl.spire.aim), x0 = a.x - cx, y0 = a.y - 10 - cy, x1 = z.x - cx, y1 = z.y - cy, L = Math.hypot(x1 - x0, y1 - y0);
+      g.globalAlpha = 0.5 + 0.2 * Math.sin(t * 3);
+      for (let d = 0; d < L; d += 2) { const f = d / L; px(g, Math.round(x0 + (x1 - x0) * f), Math.round(y0 + (y1 - y0) * f), (d / 2 + Math.floor(t * 20)) % 6 < 3 ? '#c8d8ff' : '#8aa0e8'); }
+      g.globalAlpha = 1;
+    }
     // islands
     for (const i of ISLANDS) {
       const img = SPR[i.id + (s.isl[i.id].lit ? 1 : 0)];
@@ -143,10 +151,29 @@ export function createSeaView(R) {
       // foam ring
       for (let a = 0; a < 24; a++) { const ang = a / 24 * 6.28 + t * 0.2, r = i.land + 2 + Math.sin(t * 2 + a) * 1; px(g, Math.round(i.x + Math.cos(ang) * r - cx), Math.round(i.y + Math.sin(ang) * r / 1.15 - cy), '#3a5a80'); }
       g.drawImage(img, x, y);
+      const st = s.isl[i.id];
+      if (st.lit && !i.final) {
+        // build slots: little huts on the shore
+        st.slots.forEach((q, n) => { const ang = 0.6 + n * 1.9, X = Math.round(i.x + Math.cos(ang) * (i.land - 3) - cx), Y = Math.round(i.y + Math.sin(ang) * (i.land - 3) / 1.15 - cy);
+          const c = { tower: '#e8d8a0', store: '#8a6a4a', trap: '#5a5a6a', jetty: '#7a5a3a', pond: '#4ac06a' }[q];
+          if (q === 'tower') { px(g, X - 1, Y - 7, '#6a6070', 3, 8); px(g, X - 2, Y - 9, '#fff0a0', 5, 3); }
+          else if (q === 'jetty') { px(g, X - 1, Y, c, 9, 2); px(g, X + 6, Y + 2, '#3a2418', 1, 2); }
+          else if (q === 'pond') { px(g, X - 3, Y - 1, '#1a4a3a', 6, 3); px(g, X - 1, Y, (t * 3 | 0) % 2 ? '#b8ff9a' : '#6ac07a'); }
+          else { px(g, X - 3, Y - 4, c, 6, 5); px(g, X - 4, Y - 5, '#3a2418', 8, 1); }
+        });
+        if (i.id === 'moss' && st.bloomT >= 0) { const br = bloomBright(s); for (let a = 0; a < 7; a++) { const ang = a * 0.9 + 0.3, r = 5 + (a % 3) * 3; px(g, Math.round(i.x + Math.cos(ang) * r - cx), Math.round(i.y + Math.sin(ang) * r - 2 - cy), br > 0.85 ? '#fffbe0' : br > 0.4 ? '#b8ffc8' : '#4a8a5a', br > 0.6 ? 2 : 1, br > 0.6 ? 2 : 1); } }
+        if (i.id === 'kiln' && st.crackT <= 0 && st.heat > 0.05) { const h = Math.min(1, st.heat); px(g, Math.round(i.x - 2 - cx), Math.round(i.y - 6 - cy), h > 0.8 ? '#fff0a0' : h > 0.5 ? '#ffb84a' : '#e8602e', 4, 3); }
+        if (i.id === 'kiln' && st.crackT > 0) { px(g, Math.round(i.x - 4 - cx), Math.round(i.y - 8 - cy), '#1a1010', 1, 6); px(g, Math.round(i.x - 3 - cx), Math.round(i.y - 3 - cy), '#1a1010', 3, 1); }
+        if (i.id === 'reef' && st.netT >= 0) { const n = Math.min(1, st.netT / 150); for (let k = 0; k < 6; k++) px(g, Math.round(i.x + i.land + 2 + (k % 3) * 3 - cx), Math.round(i.y - 4 + ((k / 3) | 0) * 3 - cy), k / 6 < n ? '#8ad0ff' : '#3a5a70', 2, 1); }
+      }
       if (i.id === 'kiln' && s.isl.kiln.lit && Math.random() < 0.2) V.parts.push({ x: i.x + 3, y: i.y - 10, vx: (Math.random() - 0.5) * 4, vy: -12, t: 0, life: 1.2, c: '#8a7a7a' });
     }
     // bottles
     BOTTLES.forEach((bt, n) => { if (!s.bottles[n]) g.drawImage(SPR.bottle, Math.round(bt.x - 3 - cx), Math.round(bt.y - 2 - cy + Math.sin(t * 2 + n) * 1.2)); });
+    // lantern buoys
+    for (const q of s.buoys) { const X = Math.round(q.x - cx), Y = Math.round(q.y - cy + Math.sin(t * 2 + q.x) * 1); px(g, X - 2, Y, '#c83a2a', 5, 3); px(g, X, Y - 4, '#5a5468', 1, 4); px(g, X - 1, Y - 6, '#ffe070', 3, 2); }
+    // a wreck
+    if (s.wreck) { const X = Math.round(s.wreck.x - cx), Y = Math.round(s.wreck.y - cy + Math.sin(t * 1.5) * 1); px(g, X - 8, Y - 1, '#4a3220', 16, 3); px(g, X - 6, Y + 2, '#3a2418', 10, 2); px(g, X - 1, Y - 9, '#5a4030', 1, 9); px(g, X, Y - 8, '#8a8070', 4, 4); if ((t * 2 | 0) % 2) px(g, X + 6, Y - 3, '#ffe08a'); }
     // glow fish
     for (const f of s.fish) {
       const X = Math.round(f.x - cx), Y = Math.round(f.y - cy), on = Math.sin(t * 4 + f.ph * 3) > -0.3;
@@ -154,7 +181,7 @@ export function createSeaView(R) {
       px(g, X - 3 + Math.round(Math.sin(t * 6 + f.ph)), Y, '#6ac07a', 2, 1);
     }
     // fog
-    if (!s.isl.fog.lit && !s.sunLit) for (const f of s.fog) {
+    if (!fogGone(s) && !s.sunLit) for (const f of s.fog) {
       for (let y = -f.r; y < f.r; y += 3) for (let x = -f.r; x < f.r; x += 3) {
         const d = Math.hypot(x, y) / f.r; if (d > 1 || hash(x + Math.round(f.x / 3), y, 7) < d * 0.9) continue;
         g.fillStyle = `rgba(170,170,190,${0.22 * (1 - d)})`; g.fillRect(Math.round(f.x + x - cx), Math.round(f.y + y - cy), 3, 3);
@@ -174,6 +201,26 @@ export function createSeaView(R) {
         g.restore();
       }
     }
+    // the Old One
+    const o = s.old;
+    if (o && o.state !== 'gone') {
+      const near = Math.hypot(o.x - b.x, o.y - b.y) < 140;
+      if (o.state === 'hunt' || o.state === 'lurk' || o.state === 'flee') {
+        if (near || o.state === 'hunt') { g.globalAlpha = o.state === 'hunt' ? 0.55 : 0.3; for (let k = 0; k < 9; k++) { const ang = Math.atan2(b.y - o.y, b.x - o.x) + Math.PI, X = Math.round(o.x + Math.cos(ang) * k * 5 + Math.sin(t * 3 + k) * 2 - cx), Y = Math.round(o.y + Math.sin(ang) * k * 5 + Math.cos(t * 3 + k) * 2 - cy); px(g, X - 2, Y - 1, '#0a1a14', 5 - (k >> 2), 3); } g.globalAlpha = 1; }
+      } else if (o.state === 'warn') {
+        const f = o.t / OLD.warn, r = 4 + f * (OLD.hit - 4), X = Math.round(o.tx - cx), Y = Math.round(o.ty - cy);
+        for (let a = 0; a < 32; a++) { const ang = a / 32 * 6.28; px(g, Math.round(X + Math.cos(ang) * r), Math.round(Y + Math.sin(ang) * r), f > 0.6 && (V.time * 10 | 0) % 2 ? '#ff5a4a' : '#e8f0ff', 2, 1); }
+        for (let a = 0; a < 16; a++) { const ang = a / 16 * 6.28; px(g, Math.round(X + Math.cos(ang) * r * 0.5), Math.round(Y + Math.sin(ang) * r * 0.5), '#8ab0d8'); }
+      } else if (o.state === 'rest' && o.t < 1) {
+        const X = Math.round(o.x - cx), Y = Math.round(o.y - cy), up = Math.round(Math.sin(Math.min(1, o.t) * Math.PI) * 14);
+        g.globalAlpha = 1 - o.t * 0.5;
+        px(g, X - 6, Y - up, '#2a4a40', 12, up + 2); px(g, X - 8, Y - up - 4, '#2a4a40', 16, 5); px(g, X - 5, Y - up - 3, '#ffe070', 2, 2); px(g, X + 3, Y - up - 3, '#ffe070', 2, 2); px(g, X - 4, Y - up + 1, '#e8e0d0', 8, 1);
+        g.globalAlpha = 1;
+      }
+    }
+    if (V.harpoon) { const hq = V.harpoon; hq.t += dt; if (hq.t > 0.35) V.harpoon = null; else { const f = Math.min(1, hq.t / 0.12), x1 = hq.x0 + (hq.x1 - hq.x0) * f, y1 = hq.y0 + (hq.y1 - hq.y0) * f, L = Math.hypot(x1 - hq.x0, y1 - hq.y0); for (let d = 0; d < L; d += 1.5) { const k = d / (L || 1); px(g, Math.round(hq.x0 + (x1 - hq.x0) * k - cx), Math.round(hq.y0 + (y1 - hq.y0) * k - cy), '#e8e0d0'); } } }
+    // storm streaks
+    if (s.storm) { const dir = Math.cos(s.storm.ang) > 0 ? 1 : -1; for (let k = 0; k < 40; k++) { const h = hash(k, 3, 9), X = Math.round(((h * W * 3 + dir * t * 160 * (0.6 + h)) % W + W) % W), Y = Math.round((hash(k, 5, 9) * H + t * 30) % H); px(g, X, Y, 'rgba(200,220,255,0.5)', 6, 1); } }
     // the boat + wake
     const sp = Math.hypot(b.vx, b.vy);
     V.wakeT -= dt;
@@ -203,7 +250,10 @@ export function createSeaView(R) {
     };
     const fl = 0.96 + 0.04 * Math.sin(t * 6);
     hole(DOCK.x, DOCK.y, DOCK.r * 1.15 * fl);
-    for (const i of ISLANDS) hole(i.x, i.y, s.isl[i.id].lit ? ISLE_R * 1.15 * fl : i.land + 12, s.isl[i.id].lit ? 1 : 0.35);
+    for (const i of ISLANDS) hole(i.x, i.y, s.isl[i.id].lit ? isleR(s, i.id) * 1.15 * fl : i.land + 12, s.isl[i.id].lit ? 1 : 0.35);
+    for (const q of s.buoys) hole(q.x, q.y, BUOY.r * 1.15 * fl);
+    if (s.wreck) hole(s.wreck.x, s.wreck.y, 18, 0.6);
+    if (s.old && s.old.state === 'warn') hole(s.old.tx, s.old.ty, OLD.hit * 1.4, 0.6);
     const lf = Math.max(0.35, Math.min(1, b.lantern / 6));
     hole(b.x, b.y, 34 * lf * fl);
     BOTTLES.forEach((bt, n) => { if (!s.bottles[n]) hole(bt.x, bt.y, 10, 0.6); });
@@ -219,6 +269,7 @@ export function createSeaView(R) {
     glow(DOCK.x, DOCK.y, 40, '255,220,120', 0.25);
     for (const i of ISLANDS) if (s.isl[i.id].lit) glow(i.x, i.y, 30, i.final ? '255,230,140' : hexRgb(i.col), 0.16);
     glow(b.x, b.y, 14, '255,200,110', 0.18 * lf);
+    for (const q of s.buoys) glow(q.x, q.y - 5, 14, '255,220,120', 0.3);
     for (const f of s.fish) glow(f.x, f.y, 10, '170,255,150', 0.45);
     g.globalCompositeOperation = 'source-over';
     if (V.flash > 0) { g.fillStyle = `rgba(${V.flashCol || '255,80,80'},${V.flash})`; g.fillRect(0, 0, W, H); V.flash = Math.max(0, V.flash - dt * 2); }

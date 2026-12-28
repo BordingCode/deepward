@@ -1,11 +1,11 @@
 // Deepward service worker. Network-first for freshness, cache fallback for offline.
-const CACHE = 'deepward-v27';
+const CACHE = 'deepward-v28';
 const ASSETS = [
-  './', 'index.html', 'manifest.json', 'css/main.css?v=27',
-  'js/main.js?v=27', 'js/data.js?v=27', 'js/rng.js?v=27', 'js/gen.js?v=27', 'js/world.js?v=27', 'js/meta.js?v=27',
-  'js/art.js?v=27', 'js/icons.js?v=27', 'js/render.js?v=27', 'js/audio.js?v=27',
-  'js/sea-data.js?v=27', 'js/sea.js?v=27', 'js/sea-render.js?v=27', 'js/sea-main.js?v=27',
-  'js/valley-data.js?v=27', 'js/valley.js?v=27', 'js/valley-render.js?v=27', 'js/valley-main.js?v=27',
+  './', 'index.html', 'manifest.json', 'css/main.css?v=28',
+  'js/main.js?v=28', 'js/data.js?v=28', 'js/rng.js?v=28', 'js/gen.js?v=28', 'js/world.js?v=28', 'js/meta.js?v=28',
+  'js/art.js?v=28', 'js/icons.js?v=28', 'js/render.js?v=28', 'js/audio.js?v=28',
+  'js/sea-data.js?v=28', 'js/sea.js?v=28', 'js/sea-render.js?v=28', 'js/sea-main.js?v=28',
+  'js/valley-data.js?v=28', 'js/valley.js?v=28', 'js/valley-render.js?v=28', 'js/valley-main.js?v=28',
   'icons/icon-192.png', 'icons/icon-512.png',
 ];
 self.addEventListener('install', (e) => {
