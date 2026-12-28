@@ -2,18 +2,18 @@
 import {
   TS, ORES, ORE_KEYS, TILES, BRANCHES, TREE, BOONS, TAGS, MILESTONES, JOURNAL, LAYERS, TIER_NAMES,
   SMELT_RATE, HEAT_MAX, HEAT_RULES, EVENTS, GROUND, PEOPLE, PAGES, layerIndex,
-} from './data.js?v=16';
+} from './data.js?v=17';
 import {
   createMeta, nodeState, buyNode, lvl, perks, startOptions, smelt, mergeMeta, affordableCount, boonPool, setHeat, canAfford,
-} from './meta.js?v=16';
+} from './meta.js?v=17';
 import {
   createRun, step, toggleRecall, packCount, depthOf, packFull, addOre, pickBoon, rerollOffer, makeOffer,
   serializeRun, deserializeRun, boonDef, declineOffer, SAVE_VERSION,
-} from './world.js?v=16';
-import { buildArt, buildSurface } from './art.js?v=16';
-import { nodeIcon, personIcon } from './icons.js?v=16';
-import { createRenderer } from './render.js?v=16';
-import { sfx, unlockAudio, isMuted, setMuted } from './audio.js?v=16';
+} from './world.js?v=17';
+import { buildArt, buildSurface } from './art.js?v=17';
+import { nodeIcon, personIcon } from './icons.js?v=17';
+import { createRenderer } from './render.js?v=17';
+import { sfx, unlockAudio, isMuted, setMuted } from './audio.js?v=17';
 
 const SAVE_KEY = 'deepward_save_v5';
 const STEP = 1 / 60;
@@ -117,6 +117,7 @@ function toast(msg, ms = 2800, warn = false) {
 }
 const oreDot = (k) => `<i class="dot" style="background:${ORES[k].color};border-color:${ORES[k].shine}"></i>`;
 let lastBoonKey = '';
+let lastPack = 0;
 function hud() {
   const w = run, p = w.player;
   const f = Math.max(0, p.oil / p.maxOil);
@@ -135,7 +136,10 @@ function hud() {
   const d = depthOf(p.y);
   $('#depth').textContent = d + ' m';
   $('#layer').textContent = p.y < GROUND ? 'Surface' : LAYERS[layerIndex(p.y - GROUND)].name;
-  $('#pack').textContent = `${packCount(w.pack.slots)}/${w.pack.max}`;
+  const pc = packCount(w.pack.slots);
+  if (pc > lastPack) { const b = $('#pack-box'); b.classList.remove('bump'); void b.offsetWidth; b.classList.add('bump'); }
+  lastPack = pc;
+  $('#pack').textContent = `${pc}/${w.pack.max}`;
   $('#pack-box').classList.toggle('full', packFull(w));
   const haul = w.pack.slots.map((s) => `${oreDot(s.ore)}${s.n}`).join(' ');
   if ($('#haul').innerHTML !== haul) $('#haul').innerHTML = haul || '<span class="dim">empty</span>';
@@ -225,6 +229,7 @@ function handleEvents() {
       case 'magnet': R.burst(wx, wy, ['#ffd24a', '#fff'], 4, 30); break;
       case 'land':
         sfx.land(e.dmg);
+        if (e.dist >= 2) R.burst(wx, wy + 7, ['#8a7866', '#a08c76', '#5a4a3c'], 4 + e.dist, 35);
         if (e.dmg) { R.shake = 2; R.floater(wx, wy - 8, '−' + '♥'.repeat(e.dmg), '#ff6a6a'); }
         break;
       case 'hurt':
@@ -256,7 +261,7 @@ function handleEvents() {
       case 'hop': sfx.step(); break;
       case 'lantern': sfx.oil(); R.floater(wx, wy - 8, `+${Math.round(e.oil)} s light`, '#ffd27a'); break;
       case 'gate': sfx.nope(); toast(`Needs the <b>${e.needName.replace(' pick', ' pick head')}</b>.`, 3000); break;
-      case 'gate_through': sfx.gate(); R.floater(w.player.x * TS + 8, w.player.y * TS - 16, e.layer.toUpperCase(), '#ffe9a0', true); break;
+      case 'gate_through': sfx.gate(); R.shake = 4; R.flash = 0.5; R.flashCol = '255,233,160'; R.burst(w.player.x * TS + 8, w.player.y * TS, ['#ffe9a0', '#fff', '#c4b29a'], 40, 160); R.floater(w.player.x * TS + 8, w.player.y * TS - 16, e.layer.toUpperCase(), '#ffe9a0', true); break;
       case 'bottom': sfx.nope(); toast('Bedrock.'); break;
       case 'bump': sfx.nope(); break;
       case 'pack_full': toast('Pack full!'); break;
@@ -594,8 +599,11 @@ function update(dt) {
   if (p.underground && !run.done && (p.oil <= 0 || (p.state !== 'recall' && p.oil < run.home.needed))) {
     beatT -= dt; if (beatT <= 0) { beatT = 1.1; sfx.beat(); }
   }
+  // the mine breathes: a drip now and then, a low hum deep down
+  if (p.underground) { dripT -= dt; if (dripT <= 0) { dripT = 3 + Math.random() * 5; sfx.drip(p.y - GROUND > 120); } }
   saveT += dt; if (saveT > 12) { saveT = 0; save(); }
 }
+let dripT = 4;
 
 let last = performance.now(), acc = 0;
 function frame(now) {

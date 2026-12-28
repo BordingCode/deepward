@@ -14,7 +14,7 @@ Read `~/cc/gamedev-kb/INDEX.md` before changing game code.
 - `js/icons.js` — 12×12 pixel icons per upgrade node (`MAP` id → icon + accent).
 - `js/main.js` — input, HUD, boon cards, summary, village tabs (Upgrades = visual icon tree per branch via `treeLayout`, tap a tile → card + Buy in the sticky dive bar / Milestones & journal + smelter + Heat), ending.
 - `tools/pacing.mjs` — **pacing robot**: plays the whole game (dives + buying). `node tools/pacing.mjs [players] [maxDives] [careful|careless]`.
-- Tests: `node --test tests/` (29 tests).
+- Tests: `node --test tests/` (35 tests).
 - Debug: `window.__dw` — `state()`, `run`, `meta`, `tp(x,y)`, `give(ore,n)`, `oil(v)`, `store({coal:5})`, `recall()`, `hold('down')`, `unlock(true|false)` (max/clear whole web), `offer()`, `heart()` (teleport next to the Heart), `village()`.
 - **Deploy:** `tools/bump.sh` (bumps every `?v=` + SW cache), commit, push. Live: https://bordingcode.github.io/deepward/
 - Save key `deepward_save_v5` = `{v:5, meta, run}`. v1–v4 saves are deleted (title says old saves start fresh).
@@ -28,6 +28,16 @@ Pixel art, portrait, one thumb · **no ladders, no rope**: Return home = chargin
 - **Boons:** offer every 10 m of new depth (+ relic crates, + gate blessing, + blessed start). 12 start boons; shrines add 4–5 each; Dark altar adds cursed cards. Tags: Blast/Ore/Light/Rock/Speed, some scale with tag count.
 - **Waystones** (Gear) let dives start at 42/82/122/162 m. **Drill rig** = the one automation building. **Smelter** 6:1 up the ore chain.
 - **Heat 1–5** after the ending: tougher rock, faster lamp, more hazards, more ore; badge per Heat.
+
+## v6 (2026-12-28, after Mathias finished v5 in < 1 h: "too easy", wants more story + after-ending + Heat + variety + polish; costs were easy to miss)
+- **Harder:** LAYER_MUL 2.0 (was 1.7), lamp 70 s, gas fuse 0.8 s, COST_MUL 1.45 on every recipe. **The Heart fights back** (`updateHeartBoss`): wakes when you're in its chamber, beats every 4/3.2/2.4 s (phase by hp), each beat drops roof cinders (one right above you, creaks first); phase 2+ drains light ×1.3.
+- **Prices under every tree tile** (`.tn .tc`, green = enough, red = short).
+- **Story:** `PEOPLE` (Old Tobb, Brann, Pip, Biscuit the cat) — one line on the summary card after each dive, by `storyStage` (0–8); faint lines. `PAGES` = Orla's 12 lost pages (T.PAGE tile, one per dive at its depth, lost if you faint), listed in the journal tab. Orla = Tobb's sister, went for the Heart before you.
+- **After the Heart** (`meta.heartBroken` → `gen opts.deep`, mine is 282 deep): Heart gone, gate under its floor (head5), **The Hollow** (202–239, huge caves, Glowroot), gate 240 (head6), **The Dark** (242–281: lamp ×1.4 drain, light radius 3 + Sun lens; Sunstone gives +3 s light). **The First Lamp** at 274 m: hit it to feed 1 Sunstone per hit from the pack, 30 in one dive → ending 2 (`kind 'lamp'`, `meta.lampLit`). Biscuit sits beside it. Deep upgrades cost ONLY root/sun (players start deep via waystones and never go back up).
+- **Heat:** `HEAT_RULES` one rule per level (hard rock / short wick −15 s / restless rock / no lanterns / thin skin −1♥) + tougher rock, more ore each level. Goal = the current final thing (Heart, or the Lamp once broken). Beating Heat N unlocks boon pool `heatN` (Firefly, Mole, Earthshaker, Gold rush, Biscuit's luck) + a flag on the village bunting.
+- **Variety:** `ROOMS` one rare room per dive (from dive 4): ore vault / old camp / the mole (trade a boon for 8 ore, "No thanks" button). `EVENTS` from dive 6 (rich seams, quiet mine, stale air, Biscuit came along). New boons Thrifty, Deep diver, Mender.
+- **Polish:** villagers stroll on the surface (`WALKERS` in render.js), drips + deep hum, landing dust, gate-break flash, pack counter bump.
+- Pacing robot: `node tools/pacing.mjs 6 700 skilled` (dodges 80% of hazards, hunts ore wider — closer to Mathias). Skilled median: Heart ~190 min, First Lamp ~300 min. Mathias played ~2.5–3× faster than the robot in v5 → expect ~75 min / ~2 h for him.
 
 ## Pacing (robot, 2026-12-27, 5 careless players, median)
 Stone 12 min · Crystal 48 · Magma 88 · Heart 135 · ending ~190 min (range 114–272). Dives 60–140 s. 1–3 buys per dive home. Robot faint rate is high (50–80%: it ignores hazards); a careful human should faint far less.

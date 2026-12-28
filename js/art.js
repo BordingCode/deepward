@@ -1,6 +1,6 @@
 // Deepward pixel art, all generated in code at boot. 16×16 tiles, crisp scaling.
-import { T, TS, ORES, W, GROUND, SHAFT_X, TILES } from './data.js?v=16';
-import { RNG } from './rng.js?v=16';
+import { T, TS, ORES, W, GROUND, SHAFT_X, TILES } from './data.js?v=17';
+import { RNG } from './rng.js?v=17';
 
 const VARIANTS = 4;
 const mk = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
@@ -338,6 +338,9 @@ export function buildArt() {
     '.....oooooo.....', '....oooooooo....', '...oKKooooKKo...', '...oKLooooLKo...', '..ooooooooooooR.',
     '..oooooooooooRR.', '..oooooooooooo..', '...oooooooooo...', '...ww.oooo.ww...', '................', '................',
   ]);
+  s.tobb = sprite(['................', '................', '................', '................', '......LLLL......', '.....LSSSSL.....', '.....SESSES.....', '.....SSSSSS.....', '.....LLLLLL.....', '......LLLL......', '.....mmmmmm.....', '....mmmmmmmm....', '....mmmmmmmm....', '.....mm..mm.....', '.....mm..mm.....', '.....KK..KK.....']);
+  s.pip = sprite(['................', '................', '................', '................', '................', '................', '......XXXX......', '.....XSSSSX.....', '.....SESSES.....', '.....SSSSSS.....', '......GGGG......', '.....GGGGGG.....', '.....GGGGGG.....', '......B..B......', '......B..B......', '......K..K......']);
+  s.brann = sprite(['................', '................', '................', '.....RRRRRR.....', '.....SSSSSS.....', '.....SESSES.....', '.....SSSSSS.....', '.....EEEEEE.....', '......EEEE......', '....SooooooS....', '....SooooooS....', '.....oooooo.....', '.....oooooo.....', '.....BB..BB.....', '.....BB..BB.....', '.....KK..KK.....']);
   s.cat = sprite([
     '................', '................', '................', '................', '................', '................',
     '...X.....X......', '...XX...XX......', '...XXXXXXX......', '...XEXXXEX......', '...XXXXXXX...X..',

@@ -1,8 +1,8 @@
 // Deepward renderer: world -> low-res game canvas -> crisp upscale to the screen.
-import { T, TS, TILES, W, H, GROUND, SHAFT_X, TOO_HARD, LAMP_NEED, layerIndex } from './data.js?v=16';
-import { art, tileKey, BASES } from './art.js?v=16';
-import { hash2 } from './rng.js?v=16';
-import { tileAt, digInfo, lampRadiusCut } from './world.js?v=16';
+import { T, TS, TILES, W, H, GROUND, SHAFT_X, TOO_HARD, LAMP_NEED, layerIndex } from './data.js?v=17';
+import { art, tileKey, BASES } from './art.js?v=17';
+import { hash2 } from './rng.js?v=17';
+import { tileAt, digInfo, lampRadiusCut } from './world.js?v=17';
 
 const mk = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
 const UI_FONT = '700 {s}px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
@@ -311,7 +311,27 @@ function drawSky(g, R, cx, groundScreenY, lit) {
     if (sy < groundScreenY - 70 && ((R.time * 2 + i) % 7) > 0.4) g.fillRect(((sx % R.gw) + R.gw) % R.gw, sy, 1, 1);
   }
   if (R.surface) g.drawImage(R.surface, -cx, groundScreenY - GROUND * TS);
+  // village life: people stroll up and down
+  for (const v of WALKERS) {
+    const ph = R.time * v.sp + v.off;
+    const x = v.x * TS + Math.sin(ph) * v.range * TS - cx, y = groundScreenY - 16;
+    if (x < -16 || x > R.gw + 16) continue;
+    const moving = Math.abs(Math.cos(ph)) > 0.15;
+    const bob = moving && Math.sin(R.time * 10 + v.off) > 0 ? -1 : 0;
+    const img = art.sprites[v.id];
+    if (!img) continue;
+    g.save();
+    if (Math.cos(ph) < 0) { g.translate(Math.round(x) + 16, 0); g.scale(-1, 1); g.drawImage(img, 0, y + bob); }
+    else g.drawImage(img, Math.round(x), y + bob);
+    g.restore();
+  }
 }
+const WALKERS = [
+  { id: 'tobb', x: 9, range: 1.5, sp: 0.25, off: 0 },
+  { id: 'brann', x: 7, range: 1, sp: 0.4, off: 2 },
+  { id: 'pip', x: 25, range: 4, sp: 0.7, off: 1 },
+  { id: 'cat', x: 22.5, range: 1.2, sp: 0.18, off: 4 },
+];
 
 function digMax(w, x, y) { const i = digInfo(w, x, y); return i.ok ? i.max : 1; }
 const CRACKS = [[[7, 6], [8, 7], [8, 8], [7, 9]], [[5, 4], [6, 5], [10, 9], [11, 10], [4, 11], [5, 10]], [[2, 2], [3, 3], [12, 3], [13, 2], [3, 13], [12, 12], [13, 13], [8, 2], [8, 13]]];
