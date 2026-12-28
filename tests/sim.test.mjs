@@ -507,3 +507,15 @@ test('sea: spending the starting light on the dock can never get you stuck', () 
   stepSea(s, 1 / 60, null);
   assert.ok(s.bank >= 25, 'enough to light Moss Isle again');
 });
+
+test('sea: glow fish appear in dark water and sailing through one fills the hold', () => {
+  const s = createSea();
+  s.boat.x = 240; s.boat.y = 700; s.boat.lantern = 99;
+  for (let i = 0; i < 60 * 10; i++) { stepSea(s, 1 / 60, null); s.boat.lantern = 99; }
+  assert.ok(s.fish.length > 3, 'fish spawned');
+  const f = s.fish[0];
+  s.boat.x = f.x; s.boat.y = f.y;
+  stepSea(s, 1 / 60, null);
+  assert.ok(s.boat.hold >= 4);
+  assert.ok(s.events.some((e) => e.type === 'fish'));
+});

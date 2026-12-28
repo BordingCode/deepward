@@ -1,6 +1,6 @@
 // Deepward Chapter 2 — draws the Black Sea (top-down pixel art) onto the shared screen canvas.
-import { SEA_W, SEA_H, DOCK, ISLE_R, ISLANDS, BOTTLES, EEL_WARN, EEL_HIT, LINE_FRAC } from './sea-data.js?v=20';
-import { cap, prod } from './sea.js?v=20';
+import { SEA_W, SEA_H, DOCK, ISLE_R, ISLANDS, BOTTLES, EEL_WARN, EEL_HIT, LINE_FRAC } from './sea-data.js?v=22';
+import { cap, prod } from './sea.js?v=22';
 
 const mk = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
 const px = (g, x, y, col, w = 1, h = 1) => { g.fillStyle = col; g.fillRect(x, y, w, h); };
@@ -147,6 +147,12 @@ export function createSeaView(R) {
     }
     // bottles
     BOTTLES.forEach((bt, n) => { if (!s.bottles[n]) g.drawImage(SPR.bottle, Math.round(bt.x - 3 - cx), Math.round(bt.y - 2 - cy + Math.sin(t * 2 + n) * 1.2)); });
+    // glow fish
+    for (const f of s.fish) {
+      const X = Math.round(f.x - cx), Y = Math.round(f.y - cy), on = Math.sin(t * 4 + f.ph * 3) > -0.3;
+      px(g, X - 1, Y, '#b8ff9a', 3, 1); px(g, X, Y - 1, '#b8ff9a', 1, 3); if (on) px(g, X, Y, '#ffffff');
+      px(g, X - 3 + Math.round(Math.sin(t * 6 + f.ph)), Y, '#6ac07a', 2, 1);
+    }
     // fog
     if (!s.isl.fog.lit && !s.sunLit) for (const f of s.fog) {
       for (let y = -f.r; y < f.r; y += 3) for (let x = -f.r; x < f.r; x += 3) {
@@ -202,6 +208,7 @@ export function createSeaView(R) {
     hole(b.x, b.y, 34 * lf * fl);
     BOTTLES.forEach((bt, n) => { if (!s.bottles[n]) hole(bt.x, bt.y, 10, 0.6); });
     for (const e of s.eels) hole(e.x, e.y, 16, 0.5);
+    for (const f of s.fish) hole(f.x, f.y, 12, 0.55);
     lg.globalCompositeOperation = 'source-over';
     g.imageSmoothingEnabled = true;
     g.drawImage(light, 0, 0, lw, lh, 0, 0, lw * 2, lh * 2);
@@ -212,6 +219,7 @@ export function createSeaView(R) {
     glow(DOCK.x, DOCK.y, 40, '255,220,120', 0.25);
     for (const i of ISLANDS) if (s.isl[i.id].lit) glow(i.x, i.y, 30, i.final ? '255,230,140' : hexRgb(i.col), 0.16);
     glow(b.x, b.y, 14, '255,200,110', 0.18 * lf);
+    for (const f of s.fish) glow(f.x, f.y, 10, '170,255,150', 0.45);
     g.globalCompositeOperation = 'source-over';
     if (V.flash > 0) { g.fillStyle = `rgba(${V.flashCol || '255,80,80'},${V.flash})`; g.fillRect(0, 0, W, H); V.flash = Math.max(0, V.flash - dt * 2); }
     // to the screen

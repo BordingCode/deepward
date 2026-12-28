@@ -1,8 +1,8 @@
 // Deepward Chapter 2 — The Black Sea. Pure sim (no DOM): boat, islands, light, eels, fog.
 import {
   SEA_W, SEA_H, DOCK, ISLE_R, START_LIGHT, PROD, CAP_S, UP_GROWTH, ISLANDS, isle, MAX_LV, PRISM_MUL, SUN_NEED, PROD_MUL,
-  LINE_FRAC, lineCost, DOCK_UP, dockUp, EEL_WARN, EEL_HIT, BITE_LOSS, EEL_EVERY, FOG_DRAIN, DEEP_Y, BOTTLES,
-} from './sea-data.js?v=20';
+  LINE_FRAC, lineCost, DOCK_UP, dockUp, EEL_WARN, EEL_HIT, BITE_LOSS, EEL_EVERY, FOG_DRAIN, DEEP_Y, BOTTLES, FISH_MAX, FISH_EVERY, FISH_SECS, FISH_MIN,
+} from './sea-data.js?v=22';
 
 export const SEA_VERSION = 1;
 const OFFLINE_MAX = 8 * 3600;
@@ -20,13 +20,13 @@ export function createSea() {
 }
 // runtime-only fields (not saved)
 function init(s) {
-  s.eels = []; s.events = []; s.eelT = 4; s.at = null; s.inDark = false; s.inFog = false; s.loadT = 0; s.bankT = 0;
+  s.eels = []; s.fish = []; s.fishT = 0; s.events = []; s.eelT = 4; s.at = null; s.inDark = false; s.inFog = false; s.loadT = 0; s.bankT = 0;
   s.fog = [0, 1, 2, 3, 4].map((k) => ({ x: (k * 137) % SEA_W, y: 380 + ((k * 211) % 520), r: 34 + (k % 3) * 10, vx: k % 2 ? 6 : -5 }));
   s.boat.lantern = Math.min(s.boat.lantern, val(s, 'lantern'));
   return s;
 }
 export function serializeSea(s) {
-  const { eels, events, eelT, at, inDark, inFog, loadT, bankT, fog, ...keep } = s;
+  const { eels, fish, fishT, events, eelT, at, inDark, inFog, loadT, bankT, fog, ...keep } = s;
   return JSON.parse(JSON.stringify({ ...keep, savedAt: Date.now() }));
 }
 export function loadSea(d) {
@@ -133,6 +133,29 @@ export function stepSea(s, dt, target) {
     }
     const hm = val(s, 'hull');
     if (b.hull < hm) { b.hull = hm; s.events.push({ type: 'repair' }); }
+  }
+  // glow fish: spawn in dark water, scoop by sailing through
+  s.fishT -= dt;
+  if (s.fishT <= 0 && s.fish.length < FISH_MAX && !s.sunLit) {
+    s.fishT = s.fish.length < 6 ? 0.2 : FISH_EVERY;
+    for (let k = 0; k < 8; k++) {
+      const x = 20 + Math.random() * (SEA_W - 40), y = Math.max(DEEP_Y - 120, b.y - 420) + Math.random() * 520;
+      if (y > DOCK.y - 20 || inLight(s, x, y) || ISLANDS.some((i) => d2(x, y, i.x, i.y) < (i.land + 12) ** 2)) continue;
+      s.fish.push({ x, y, ph: Math.random() * 6.28 });
+      break;
+    }
+  }
+  for (let k = s.fish.length - 1; k >= 0; k--) {
+    const f = s.fish[k];
+    f.ph += dt; f.x += Math.cos(f.ph * 0.7) * 6 * dt; f.y += Math.sin(f.ph * 0.5) * 4 * dt;
+    if (d2(b.x, b.y, f.x, f.y) < 11 ** 2) {
+      const room = holdMax(s) - b.hold;
+      if (room < 1) continue;
+      const worth = Math.min(room, Math.round(Math.max(FISH_MIN, totalProd(s) * FISH_SECS) * (1 + 2 * danger(f.y))));
+      b.hold += worth; s.stats.fish = (s.stats.fish | 0) + 1;
+      s.fish.splice(k, 1);
+      s.events.push({ type: 'fish', x: f.x, y: f.y, n: worth });
+    }
   }
   // bottles from Orla
   BOTTLES.forEach((bt, k) => {

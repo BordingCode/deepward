@@ -66,3 +66,9 @@ export const TOWN_LINES = {
 };
 export const GIFT_TEXT = { lines: 'Light lines unlocked', prism: 'All islands ×1.5', fog: 'Fog cleared' };
 export const ORLA_END = ['You took your time.', 'I sent bottles.'];
+
+// glow fish: drift in dark water; sail through to scoop light into the hold (active farming)
+export const FISH_MAX = 14;       // alive at once
+export const FISH_EVERY = 1.6;    // seconds between new ones
+export const FISH_SECS = 4;       // worth = this many seconds of your total ✹/s (min FISH_MIN), ×(1 + 2·danger)
+export const FISH_MIN = 4;

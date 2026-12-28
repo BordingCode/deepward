@@ -1,12 +1,12 @@
 // Deepward Chapter 2 — the Black Sea screen: HUD, dock/island panels, story cards, town view, sunrise.
-import { PROD, DOCK, ISLANDS, isle, DOCK_UP, SUN_NEED, LINE_FRAC, BOTTLES, SEA_INTRO, TOWN_LINES, GIFT_TEXT, ORLA_END, MAX_LV } from './sea-data.js?v=20';
+import { PROD, DOCK, ISLANDS, isle, DOCK_UP, SUN_NEED, LINE_FRAC, BOTTLES, SEA_INTRO, TOWN_LINES, GIFT_TEXT, ORLA_END, MAX_LV } from './sea-data.js?v=22';
 import {
   createSea, loadSea, serializeSea, stepSea, applyOffline, val, holdMax, dockCost, prod, cap, totalProd, litCount, linesOpen, sunSeen,
   islandAction, lightIsland, buyLine, buyDock, carryLight, nextLine,
-} from './sea.js?v=20';
-import { createSeaView } from './sea-render.js?v=20';
-import { personIcon } from './icons.js?v=20';
-import { PEOPLE } from './data.js?v=20';
+} from './sea.js?v=22';
+import { createSeaView } from './sea-render.js?v=22';
+import { personIcon } from './icons.js?v=22';
+import { PEOPLE } from './data.js?v=22';
 
 const SEA_KEY = 'deepward_sea_v1';
 const $ = (q) => document.querySelector(q);
@@ -96,9 +96,9 @@ function plan() {
   if (b.hold >= 1 && (full || !s.at || s.at === 'dock')) return { to: DOCK, say: 'Bring the light home to the dock' };
   let src = null;
   for (const i of ISLANDS) { const st = s.isl[i.id]; if (st.lit && !i.final && LINE_FRAC[st.line] < 1 && st.store >= 1 && (!src || st.store > s.isl[src.id].store)) src = i; }
-  if (src && s.at !== src.id) return { to: src, say: `Collect ✹ at ${src.name}` };
+  if (src && s.at !== src.id) return { to: src, say: s.stats.fish ? `Collect ✹ at ${src.name}` : 'Collect ✹ · scoop glow fish too' };
   if (src) return { to: null, say: 'Loading…' };
-  return next ? { to: null, say: `Next: ${next.name} · ✹ ${fmt(next.cost)}` } : null;
+  return next ? { to: null, say: s.stats.fish ? `Next: ${next.name} · ✹ ${fmt(next.cost)}` : 'Scoop up glow fish for more ✹' } : null;
 }
 
 function events() {
@@ -126,6 +126,7 @@ function events() {
       case 'up': { const i = isle(e.id); ctx.sfx.buy(); V.burst(i.x, i.y, ['#ffe08a', i.col], 14, 50); V.floater(i.x, i.y - 20, `Lv ${e.lv}`, '#ffe08a'); break; }
       case 'line': { const i = isle(e.id); ctx.sfx.buy(); V.floater(i.x, i.y - 20, 'Line!', '#ffe08a'); break; }
       case 'dockup': ctx.sfx.buy(); V.burst(b.x, b.y, ['#ffe08a', '#fff'], 12, 40); break;
+      case 'fish': ctx.sfx.ore(4 + Math.floor(Math.random() * 4)); V.burst(e.x, e.y, ['#b8ff9a', '#ffffff', '#ffe08a'], 8, 30); V.floater(e.x, e.y - 6, `+${fmt(e.n)}✹`, '#c8ffb0'); break;
       case 'bottle': ctx.sfx.mile(); note('A bottle', BOTTLES[e.k].page, '—O.'); break;
       case 'sunrise': ctx.sfx.heartBreak(); V.flash = 1; V.flashCol = '255,250,220'; setTimeout(startSunrise, 2200); break;
     }
