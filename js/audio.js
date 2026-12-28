@@ -84,6 +84,7 @@ export const sfx = {
   curse() { [3, 1, 0].forEach((n, i) => tone(note(n, 147), { dur: 0.5, type: 'sawtooth', vol: 0.05, delay: i * 0.1 })); },
   gate() { [0, 2, 4, 7, 9, 12].forEach((n, i) => tone(note(n, 262), { dur: 0.5, type: 'triangle', vol: 0.1, delay: i * 0.08 })); },
   heartHit() { tone(70, { dur: 0.3, vol: 0.3, slide: 0.8 }); tone(140, { dur: 0.2, type: 'triangle', vol: 0.08 }); },
+  heartBeat(ph) { tone(55, { dur: 0.25, vol: 0.4, slide: 0.7 }); tone(50, { dur: 0.3, vol: 0.35, slide: 0.7, delay: 0.22 }); if (ph > 1) noise({ dur: 0.5, freq: 120, vol: 0.2, delay: 0.1 }); },
   heartBreak() { noise({ dur: 1.5, freq: 400, vol: 0.5 }); [0, 4, 7, 12, 16, 19].forEach((n, i) => tone(note(n, 262), { dur: 1.2, type: 'sine', vol: 0.12, delay: 0.3 + i * 0.15 })); },
   buy() { tone(784, { dur: 0.1, type: 'triangle', vol: 0.1 }); tone(1175, { dur: 0.25, type: 'triangle', vol: 0.1, delay: 0.08 }); },
   mile() { [0, 4, 7, 12, 7, 12].forEach((n, i) => tone(note(n, 392), { dur: 0.3, type: 'triangle', vol: 0.09, delay: i * 0.08 })); },

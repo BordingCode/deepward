@@ -8,10 +8,10 @@ import {
   FALL_HURT, GRAVITY, MAX_FALL, WALK_TIME, CLIMB_DOWN_TIME, HOP_TIME, RECALL_BASE, RECALL_PER_M,
   CREAK_TIME, CHAIN_CREAK, LAVA_WARN, LAVA_TICK, LAVA_HURT_EVERY, TREMOR_GAP, TREMOR_WARN, HEART_DEPTH,
   HEAT_MAX, BOONS, hardAt, layerIndex, heatMods,
-} from './data.js?v=11';
-import { generate } from './gen.js?v=11';
-import { RNG } from './rng.js?v=11';
-import { perks, boonPool, checkMilestones } from './meta.js?v=11';
+} from './data.js?v=12';
+import { generate } from './gen.js?v=12';
+import { RNG } from './rng.js?v=12';
+import { perks, boonPool, checkMilestones } from './meta.js?v=12';
 
 export const SAVE_VERSION = 5;
 const DIRS = { left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1] };
@@ -40,7 +40,7 @@ export function createRun(meta, opts = {}) {
     home: { time: 0, needed: 0, rate: 1 },
     checks: [], creaks: new Map(), forced: new Set(), rocks: [], dmg: new Map(),
     gas: new Map(), gasHurtT: 0, lavaWait: new Map(), lavaActive: new Set(), lavaT: 0, heatT: 0, nearLava: false,
-    tremor: { t: TREMOR_GAP[0], warn: 0 }, magT: 0,
+    tremor: { t: TREMOR_GAP[0], warn: 0 }, magT: 0, hb: { awake: false, t: 0 },
     hitCount: 0, momentum: 0, lastBreak: -9, hardhat: 0, secondUsed: false, gatesPassed: 0,
     heartHp: TILES[T.HEART].hp * hardAt(HEART_DEPTH) * heatMods(heat).hard, heartMax: 0,
     done: null, dug: 0, oreGot: 0, events: [], time: 0, cool: {}, endT: 0, s: null,
@@ -201,6 +201,8 @@ function addOil(w, amt) {
 function hurt(w, n, reason, extra = {}) {
   const p = w.player;
   if (n <= 0 || w.done) return;
+  // tools only: a robot "expert" dodges most hazards the way a careful human does
+  if (w.dodge && reason !== 'oil' && Math.random() < w.dodge) return;
   p.hearts = Math.max(0, p.hearts - n);
   emit(w, 'hurt', { n, reason, x: p.x, y: p.y });
   if (p.hearts <= 0) faint(w, reason, extra);
@@ -415,12 +417,44 @@ function updateTremor(w, dt) {
   if (tr.t <= 0) { tr.warn = TREMOR_WARN + (w.perks.sense ? 1 : 0); emit(w, 'tremor_warn'); }
 }
 
+// ---------- the Heart fights back ----------
+// Once you are in its chamber it beats: each beat shakes rock loose from the chamber roof,
+// one piece right above you (it creaks first, so you can step aside). Below 2/3 it also drinks
+// your light, below 1/3 it beats faster.
+export const heartPhase = (w) => (w.heartHp > w.heartMax * 0.66 ? 1 : w.heartHp > w.heartMax * 0.33 ? 2 : 3);
+function updateHeartBoss(w, dt) {
+  const p = w.player, hp = w.heartPos, hb = w.hb;
+  if (w.done || p.state === 'ending' || w.heartHp <= 0) return;
+  if (!hb.awake) {
+    const near = Math.abs(p.x - hp.x) <= 6 && p.y >= hp.y - 4 && p.y <= hp.y + 2;
+    if (!near && w.heartHp >= w.heartMax) return;
+    hb.awake = true; hb.t = 1.5; emit(w, 'heart_wake');
+  }
+  hb.t -= dt;
+  if (hb.t > 0) return;
+  const ph = heartPhase(w);
+  hb.t = [4, 3.2, 2.4][ph - 1] / Math.sqrt(w.hm.hazards);
+  const roof = hp.y - 5;
+  const cols = [Math.max(hp.x - 5, Math.min(hp.x + 5, p.x))];
+  while (cols.length < ph + 1) {
+    const x = hp.x - 5 + Math.floor(w.rng.next() * 11);
+    if (!cols.includes(x)) cols.push(x);
+  }
+  for (const x of cols) {
+    const i = idx(x, roof);
+    if (w.creaks.has(i) || TILES[w.tiles[i]].dig === false) continue;
+    w.tiles[i] = T.CINDER; w.dmg.delete(i);
+    w.forced.add(i); w.creaks.set(i, CREAK_TIME * 0.9);
+  }
+  emit(w, 'heart_beat', { phase: ph, x: hp.x, y: hp.y + 1 });
+}
+
 // ---------- going home: the teleport ----------
 export function recallTime(w, y = w.player.y) {
   return (RECALL_BASE + RECALL_PER_M * depthOf(y)) * w.s.recallMul;
 }
 function updateHome(w) {
-  w.home.rate = w.s.drain * (w.nearLava && !w.perks.heatShield ? 1.5 : 1);
+  w.home.rate = w.s.drain * (w.nearLava && !w.perks.heatShield ? 1.5 : 1) * (w.hb.awake && heartPhase(w) >= 2 ? 1.3 : 1);
   w.home.time = recallTime(w);
   w.home.needed = w.home.time * w.home.rate * 1.1 + 1;
 }
@@ -456,6 +490,7 @@ export function step(w, dt, dir) {
   updateLava(w, dt);
   updateHeat(w, dt);
   updateTremor(w, dt);
+  updateHeartBoss(w, dt);
   if (w.done) return;
   updateMagnet(w, dt);
   if (w.done || w.offer) return;

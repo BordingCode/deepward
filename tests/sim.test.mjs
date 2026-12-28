@@ -1,7 +1,7 @@
 // Headless tests for the Deepward v5 simulation. Run: node --test tests/
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { T, W, H, GROUND, SHAFT_X, GATES, HEART_DEPTH, TILES, hardAt, RECALL_BASE, RECALL_PER_M, PACK_BASE, SMELT_RATE } from '../js/data.js';
+import { T, W, H, GROUND, SHAFT_X, GATES, HEART_DEPTH, TILES, hardAt, RECALL_BASE, RECALL_PER_M, PACK_BASE, SMELT_RATE, TREE } from '../js/data.js';
 import { createMeta, buyNode, nodeState, perks, startOptions, smelt, checkMilestones, mergeMeta } from '../js/meta.js';
 import {
   createRun, step, tileAt, idx, toggleRecall, recallTime, digInfo, packCount, pickBoon, rerollOffer, makeOffer,
@@ -183,7 +183,7 @@ test('upgrades cost ore recipes and need their parent', () => {
   assert.equal(nodeState(m, 'sharp1').state, 'poor');
   m.ore.coal = 10;
   assert.ok(buyNode(m, 'sharp1'));
-  assert.equal(m.ore.coal, 6);
+  assert.equal(m.ore.coal, 10 - TREE.find((n) => n.id === 'sharp1').costs[0].coal);
   assert.ok(perks(m).powerMul > 1);
   assert.notEqual(nodeState(m, 'swing1').state, 'locked');
 });
@@ -338,4 +338,21 @@ test('milestones tick off once and give their bonus', () => {
   assert.deepEqual(checkMilestones(m, null), ['d25']);
   assert.deepEqual(checkMilestones(m, null), []);
   assert.ok(perks(m).powerMul > 1);
+});
+
+test('the Heart wakes in its chamber and drops roof rock above you', () => {
+  const m = createMeta(); m.tree.head1 = m.tree.head2 = m.tree.head3 = m.tree.head4 = 1;
+  const w = createRun(m, { seed: 77 });
+  const h = w.heartPos, p = w.player;
+  p.x = p.rx = h.x - 3; p.y = p.ry = h.y + 2; p.underground = true; p.oil = 999; p.hearts = p.maxHearts = 99;
+  let beats = 0, drops = 0;
+  for (let i = 0; i < 60 * 8; i++) {
+    step(w, 1 / 60, null);
+    for (const e of w.events) { if (e.type === 'heart_beat') beats++; if (e.type === 'rock_drop') drops++; }
+    w.events.length = 0;
+    if (w.done) break;
+  }
+  assert.ok(w.hb.awake);
+  assert.ok(beats >= 2, 'beats ' + beats);
+  assert.ok(drops >= 2, 'drops ' + drops);
 });

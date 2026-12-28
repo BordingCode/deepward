@@ -31,6 +31,8 @@ function dive(meta) {
   let t = 0, recalled = false, stuckT = 0, lastKey = '', side = 1, sideT = 0, target = null, retT = 0;
   const p = w.player;
   const margin = style === 'careless' ? 0 : 4;
+  if (style === 'skilled') w.dodge = 0.8;
+  const R = style === 'skilled' ? 6 : 4, DY = style === 'skilled' ? 5 : 3;
   while (!w.done && t < 900) {
     if (w.offer) { pickBoon(w, w.offer.cards[0]); continue; }
     if (p.underground && !recalled && p.state !== 'fall' && (p.oil - w.home.needed < margin || packCount(w.pack.slots) >= w.pack.max)) recalled = toggleRecall(w);
@@ -40,9 +42,9 @@ function dive(meta) {
       if (!target || !TILES[tileAt(w, target[0], target[1])].ore) {
         target = null;
         let best = 99;
-        for (let dy = 0; dy <= 3; dy++) for (let dx = -4; dx <= 4; dx++) {
+        for (let dy = 0; dy <= DY; dy++) for (let dx = -R; dx <= R; dx++) {
           const x = p.x + dx, y = p.y + dy;
-          if (TILES[tileAt(w, x, y)].ore) { const dd = Math.abs(dx) + dy; if (dd < best) { best = dd; target = [x, y]; } }
+          if (TILES[tileAt(w, x, y)].ore) { const dd = Math.abs(dx) + Math.abs(dy) * (dy < 0 ? 3 : 1); if (dd < best) { best = dd; target = [x, y]; } }
         }
       }
       if (target) {

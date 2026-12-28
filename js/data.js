@@ -77,7 +77,8 @@ export const LAYERS = [
 export const GATES = [40, 80, 120, 160];          // gate band = these rows and the one below
 export const layerIndex = (d) => Math.max(0, Math.min(4, Math.floor(d / 40)));
 // toughness multiplier at depth d (metres below the grass): ×1.25 every 10 m, ×1.7 per layer
-export const hardAt = (d) => Math.pow(1.25, Math.max(0, d) / 10) * Math.pow(1.7, layerIndex(d));
+export const LAYER_MUL = 2.0;           // each new layer is this much tougher
+export const hardAt = (d) => Math.pow(1.25, Math.max(0, d) / 10) * Math.pow(LAYER_MUL, layerIndex(d));
 
 // Ore veins: depth band, vein count, vein length
 export const VEINS = [
@@ -91,7 +92,7 @@ export const VEINS = [
 ];
 
 // ---------- core tuning ----------
-export const OIL_BASE = 80;            // seconds of light (oil is measured in seconds)
+export const OIL_BASE = 70;            // seconds of light (oil is measured in seconds)
 export const PACK_BASE = 20;           // pieces of ore
 export const HEARTS = 3;
 export const POWER_BASE = 1;
@@ -108,7 +109,7 @@ export const RECALL_BASE = 1.5;        // teleport charge: seconds, plus...
 export const RECALL_PER_M = 0.05;      // ...per metre of depth
 export const CREAK_TIME = 1.0;
 export const CHAIN_CREAK = 0.12;
-export const GAS_FUSE = 1.0;
+export const GAS_FUSE = 0.8;
 export const LAVA_WARN = 1.0;
 export const LAVA_TICK = 0.16;
 export const LAVA_HURT_EVERY = 1.2;
@@ -126,10 +127,11 @@ export const BRANCHES = [
   { id: 'boons', name: 'Boons', icon: '✦', blurb: 'More boons to pick from inside a dive.' },
 ];
 
-// costs: one recipe per level, written "ore n ore n"
+// costs: one recipe per level, written "ore n ore n" (scaled by COST_MUL)
+export const COST_MUL = 1.6;
 const C = (...levels) => levels.map((s) => {
   const o = {}; const p = s.split(' ');
-  for (let i = 0; i < p.length; i += 2) o[p[i]] = +p[i + 1];
+  for (let i = 0; i < p.length; i += 2) o[p[i]] = Math.ceil(+p[i + 1] * COST_MUL);
   return o;
 });
 

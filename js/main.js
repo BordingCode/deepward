@@ -2,18 +2,18 @@
 import {
   TS, ORES, ORE_KEYS, TILES, BRANCHES, TREE, BOONS, TAGS, MILESTONES, JOURNAL, LAYERS, TIER_NAMES,
   SMELT_RATE, HEAT_MAX, GROUND, layerIndex,
-} from './data.js?v=11';
+} from './data.js?v=12';
 import {
   createMeta, nodeState, buyNode, lvl, perks, startOptions, smelt, mergeMeta, affordableCount, boonPool, setHeat, canAfford,
-} from './meta.js?v=11';
+} from './meta.js?v=12';
 import {
   createRun, step, toggleRecall, packCount, depthOf, packFull, addOre, pickBoon, rerollOffer, makeOffer,
   serializeRun, deserializeRun, boonDef, SAVE_VERSION,
-} from './world.js?v=11';
-import { buildArt, buildSurface } from './art.js?v=11';
-import { nodeIcon } from './icons.js?v=11';
-import { createRenderer } from './render.js?v=11';
-import { sfx, unlockAudio, isMuted, setMuted } from './audio.js?v=11';
+} from './world.js?v=12';
+import { buildArt, buildSurface } from './art.js?v=12';
+import { nodeIcon } from './icons.js?v=12';
+import { createRenderer } from './render.js?v=12';
+import { sfx, unlockAudio, isMuted, setMuted } from './audio.js?v=12';
 
 const SAVE_KEY = 'deepward_save_v5';
 const STEP = 1 / 60;
@@ -266,6 +266,8 @@ function handleEvents() {
       case 'no_boons': R.floater(w.player.x * TS + 8, w.player.y * TS - 10, '+8 s light', '#ffd27a'); break;
       case 'second_wind': sfx.recover(); R.flash = 0.8; R.flashCol = '255,240,180'; toast('Second wind! Go home!', 3000, true); break;
       case 'heart_hit': sfx.heartHit(); R.shake = 2; R.burst(wx, wy, ['#ff6a8a', '#ffc0d4', '#e02a5a'], 10, 80); break;
+      case 'heart_wake': sfx.tremor(); R.shake = 3; R.flash = 0.35; R.flashCol = '255,60,110'; break;
+      case 'heart_beat': sfx.heartBeat(e.phase); R.shake = 2 + e.phase; R.flash = 0.15 + 0.08 * e.phase; R.flashCol = '255,40,90'; break;
       case 'heart_break': sfx.heartBreak(); R.flash = 1; R.flashCol = '255,230,240'; R.shake = 6; R.burst(wx, wy, ['#ff6a8a', '#ffc0d4', '#fff'], 60, 200); ; break;
       case 'home': save(); setTimeout(() => showSummary(e), 500); break;
       case 'ending': save(); setTimeout(() => startEnding(e), 300); break;
@@ -393,7 +395,7 @@ function renderUpgrades() {
 }
 
 // ---- the upgrade tree: icon tiles joined by lines, grown downwards like the mine ----
-const ROWH = 84, TILE = 54;
+const ROWH = 108, TILE = 54;
 function treeLayout(branch) {
   const nodes = TREE.filter((n) => n.branch === branch);
   const ids = new Set(nodes.map((n) => n.id));
@@ -443,7 +445,10 @@ function treeHtml(branch) {
     const s = nodeState(meta, n.id);
     const pips = n.costs.length > 1 ? `<span class="lv">${n.costs.map((_, i) => `<i class="${i < s.level ? 'on' : ''}"></i>`).join('')}</span>` : '';
     const cls = [s.state, s.level ? 'owned' : '', sel === n.id ? 'sel' : ''].join(' ');
-    return `<button class="tn ${cls}" data-node="${n.id}" style="left:${pos[n.id].x}%;top:${pos[n.id].y}px" aria-label="${esc(n.name)}"><img src="${nodeIcon(n.id)}" alt="">${pips}</button>`;
+    // the price sits right under the tile: ore square + number, red when you don't have enough
+    const price = s.cost && s.state !== 'locked' ? `<span class="tc">${Object.entries(s.cost).map(([k, c]) =>
+      `<span class="${(meta.ore[k] | 0) >= c ? 'ok' : 'no'}">${oreDot(k)}${c}</span>`).join('')}</span>` : '';
+    return `<button class="tn ${cls}" data-node="${n.id}" style="left:${pos[n.id].x}%;top:${pos[n.id].y}px" aria-label="${esc(n.name)}"><img src="${nodeIcon(n.id)}" alt="">${pips}${price}</button>`;
   }).join('');
   return `<div class="ttree" style="height:${h}px"><svg viewBox="0 0 100 ${h}" preserveAspectRatio="none">${lines}</svg>${tiles}</div>`;
 }
