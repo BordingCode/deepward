@@ -1,8 +1,8 @@
 // Deepward renderer: world -> low-res game canvas -> crisp upscale to the screen.
-import { T, TS, TILES, W, H, GROUND, SHAFT_X, TOO_HARD, LAMP_NEED, layerIndex } from './data.js?v=15';
-import { art, tileKey, BASES } from './art.js?v=15';
-import { hash2 } from './rng.js?v=15';
-import { tileAt, digInfo, lampRadiusCut } from './world.js?v=15';
+import { T, TS, TILES, W, H, GROUND, SHAFT_X, TOO_HARD, LAMP_NEED, layerIndex } from './data.js?v=16';
+import { art, tileKey, BASES } from './art.js?v=16';
+import { hash2 } from './rng.js?v=16';
+import { tileAt, digInfo, lampRadiusCut } from './world.js?v=16';
 
 const mk = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
 const UI_FONT = '700 {s}px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
@@ -76,6 +76,7 @@ export function createRenderer(screen) {
           if (TILES[tileAt(w, x - 1, y)].solid) { g.fillStyle = 'rgba(0,0,0,0.25)'; g.fillRect(sx, sy, 2, TS); }
           if (TILES[tileAt(w, x + 1, y)].solid) { g.fillStyle = 'rgba(0,0,0,0.25)'; g.fillRect(sx + TS - 2, sy, 2, TS); }
           if (t === T.LANTERN) { g.drawImage(art.sprites.lantern, sx, sy + 4); lights.push([sx + 8, sy + 11, 3.2 * flick(x, y)]); }
+          else if (t === T.MOLE) { g.drawImage(art.sprites.mole, sx, sy + (Math.sin(R.time * 2) > 0.9 ? 1 : 0)); lights.push([sx + 8, sy + 8, 1.6]); }
           else if (t === T.GAS) {
             const fuse = w.gas.get(i);
             const a = fuse !== undefined ? (Math.floor(R.time * 12) % 2 ? 0.75 : 0.35) : 0.22 + 0.08 * Math.sin(R.time * 2 + x + y * 0.7);

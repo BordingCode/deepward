@@ -418,3 +418,25 @@ test('each Heat adds one rule; beating a Heat adds its boon to the pool', async 
   m.badges[1] = true;
   assert.ok(boonPool(m).some((b) => b.id === 'firefly'));
 });
+
+test('rare rooms: vault, camp and the mole who trades a boon for 8 ore', () => {
+  for (const room of ['vault', 'camp', 'mole']) {
+    const { tiles } = generate(11, { room });
+    const has = (t) => tiles.includes(t);
+    if (room === 'mole') assert.ok(has(T.MOLE));
+    if (room === 'vault') assert.ok(tiles.filter((t) => t === T.CRATE).length >= 3);
+  }
+  const m = createMeta(); m.stats.runs = 10;
+  let w = null;
+  for (let s = 1; s < 400 && !w; s++) { const r = createRun(m, { seed: s }); if (r.room === 'mole') w = r; }
+  assert.ok(w, 'some dive has the mole');
+  const at = [...w.tiles].indexOf(T.MOLE), x = at % W, y = Math.floor(at / W);
+  const p = w.player; p.underground = true; p.oil = 999;
+  w.pack.slots.push({ ore: 'coal', n: 10 }); w.nextBoon = 9999;
+  p.x = p.rx = x - 1; p.y = p.ry = y;
+  w.tiles[idx(x - 1, y)] = T.AIR; w.tiles[idx(x - 1, y + 1)] = T.STONE;
+  for (let i = 0; i < 60 && !w.offer; i++) step(w, 1 / 60, 'right');
+  assert.equal(w.offer && w.offer.kind, 'mole');
+  assert.ok(pickBoon(w, w.offer.cards[0]));
+  assert.equal(packCount(w.pack.slots), 2);
+});

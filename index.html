@@ -15,7 +15,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Tiny5&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/main.css?v=15">
+  <link rel="stylesheet" href="css/main.css?v=16">
 </head>
 <body>
   <div id="app">
@@ -44,6 +44,7 @@
         <p class="sub" id="offer-sub">Lasts this dive.</p>
         <div id="offer-cards"></div>
         <button id="offer-reroll" class="ghost big">Reroll</button>
+        <button id="offer-skip" class="ghost big">No thanks</button>
       </div>
     </section>
 
@@ -99,7 +100,7 @@
       }
     }, 4000);
   </script>
-  <script type="module" src="js/main.js?v=15"></script>
+  <script type="module" src="js/main.js?v=16"></script>
   <script>
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });

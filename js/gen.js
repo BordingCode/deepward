@@ -1,13 +1,14 @@
 // Mine generation. Same seed + options => same mine. Pure (no DOM).
 // opts: { heat, seams, lanterns, crates, start, page, camp, deep }  deep = the Heart is broken: the mine goes on below it. — start = depth (m) the dive begins at.
-import { T, TILES, W, H, GROUND, MINE_DEPTH, BASE_DEPTH, SHAFT_X, LAYERS, GATES, VEINS, HEART_DEPTH, LAMP_DEPTH, layerIndex, heatMods } from './data.js?v=15';
-import { RNG, noise2 } from './rng.js?v=15';
+import { T, TILES, W, H, GROUND, MINE_DEPTH, BASE_DEPTH, SHAFT_X, LAYERS, GATES, VEINS, HEART_DEPTH, LAMP_DEPTH, layerIndex, heatMods } from './data.js?v=16';
+import { RNG, noise2 } from './rng.js?v=16';
 
-const ORE_TILE = { coal: T.COAL, copper: T.COPPER, iron: T.IRON, silver: T.SILVER, crystal: T.CRYSTAL, ember: T.EMBER, heart: T.HEARTSTONE };
+const ORE_TILE = { coal: T.COAL, copper: T.COPPER, iron: T.IRON, silver: T.SILVER, crystal: T.CRYSTAL, ember: T.EMBER, heart: T.HEARTSTONE, root: T.GLOWROOT, sun: T.SUNSTONE };
 
 export function generate(seed, opts = {}) {
   const heat = opts.heat | 0, hm = heatMods(heat);
   const deep = !!opts.deep, bottom = deep ? MINE_DEPTH : BASE_DEPTH;
+  const hz = hm.hazards * (opts.calm ? 0.5 : 1);
   const tiles = new Uint8Array(W * H);
   const rng = new RNG(seed);
   const at = (x, y) => (x < 0 || x >= W || y < 0 || y >= H ? T.EDGE : tiles[y * W + x]);
@@ -32,7 +33,7 @@ export function generate(seed, opts = {}) {
         t = L.rock;
         if (noise2(x, y, 4, seed + 11) > 0.79 - (d % 40) * 0.002) t = L.hard;
         else {
-          const looseCut = (L.loose === T.BOULDER ? 0.77 : 0.73) - 0.03 * (hm.hazards - 1);
+          const looseCut = (L.loose === T.BOULDER ? 0.77 : 0.73) - 0.03 * (hz - 1);
           if (d > 2 && noise2(x, y, 3, seed + 51) > looseCut) t = L.loose;
         }
         // caves: open pockets (not in the first dozen metres, never right at a gate)
@@ -47,7 +48,7 @@ export function generate(seed, opts = {}) {
   }
 
   // ore veins: random walks through plain rock
-  const oreMul = (1 + 0.15 * (opts.seams | 0)) * hm.ore;
+  const oreMul = (1 + 0.15 * (opts.seams | 0)) * hm.ore * (opts.oreBoost || 1);
   for (const v of VEINS) {
     if (v.from >= bottom) continue;
     const count = Math.round(v.count * oreMul);
@@ -77,7 +78,7 @@ export function generate(seed, opts = {}) {
 
   // crystal caves: gas fills parts of some caves, plus sealed pockets in the rock
   for (let y = GROUND + 82; y <= GROUND + 119; y++) for (let x = 1; x < W - 1; x++) {
-    if (at(x, y) === T.AIR && noise2(x, y, 5, seed + 71) > 0.62 - 0.03 * (hm.hazards - 1)) set(x, y, T.GAS);
+    if (at(x, y) === T.AIR && noise2(x, y, 5, seed + 71) > 0.62 - 0.03 * (hz - 1) + (opts.calm ? 0.06 : 0)) set(x, y, T.GAS);
   }
   for (let i = 0; i < Math.round(12 * hm.hazards); i++) {
     const x = rng.int(2, W - 3), y = GROUND + rng.int(84, 117);
@@ -86,7 +87,7 @@ export function generate(seed, opts = {}) {
 
   // magma: lava pools on cave floors, plus sealed pockets that spill when you open them
   for (let y = GROUND + 159; y >= GROUND + 122; y--) for (let x = 1; x < W - 1; x++) {
-    if (at(x, y) === T.AIR && solid(x, y + 1) && noise2(x, y, 6, seed + 83) > 0.55 - 0.03 * (hm.hazards - 1)) set(x, y, T.LAVA);
+    if (at(x, y) === T.AIR && solid(x, y + 1) && noise2(x, y, 6, seed + 83) > 0.55 - 0.03 * (hz - 1) + (opts.calm ? 0.06 : 0)) set(x, y, T.LAVA);
   }
   for (let i = 0; i < Math.round(12 * hm.hazards); i++) {
     const x = rng.int(2, W - 5), y = GROUND + rng.int(124, 156);
@@ -119,6 +120,27 @@ export function generate(seed, opts = {}) {
       const pd = opts.page + rng.int(-3, 3), x = rng.int(2, W - 3), y = GROUND + pd;
       if (isGateRow(pd) || pd < 3 || pd > 194) continue;
       if (baseRock.has(at(x, y))) { set(x, y, T.PAGE); break; }
+    }
+  }
+
+  // one rare room: a vault, a camp or the mole
+  if (opts.room) {
+    for (let tries = 0; tries < 300; tries++) {
+      const d = rng.int(Math.max(14, (opts.start | 0) + 8), bottom - 12), x = rng.int(3, W - 10), y = GROUND + d;
+      if ([-3, -2, -1, 0, 1, 2, 3].some((k) => isGateRow(d + k))) continue;
+      if (Math.abs(d - HEART_DEPTH) < 9 || (deep && d > LAMP_DEPTH - 9)) continue;
+      const L = LAYERS[layerIndex(d)];
+      const best = ORE_TILE[L.ores[L.ores.length - 1]];
+      // a 7×5 box: walls + a 5×3 inside
+      for (let yy = -2; yy <= 2; yy++) for (let xx = 0; xx < 7; xx++) {
+        const wall = yy === -2 || yy === 2 || xx === 0 || xx === 6;
+        if (opts.room === 'vault') set(x + xx, y + yy, wall ? L.hard : best);
+        else set(x + xx, y + yy, wall ? L.rock : T.AIR);
+      }
+      if (opts.room === 'vault') set(x + 3, y, T.CRATE);
+      if (opts.room === 'camp') { set(x + 1, y + 1, T.LANTERN); set(x + 5, y + 1, T.CRATE); set(x, y, T.OIL); set(x + 6, y, T.OIL); }
+      if (opts.room === 'mole') set(x + 3, y + 1, T.MOLE);
+      break;
     }
   }
 
@@ -159,7 +181,7 @@ export function generate(seed, opts = {}) {
     const sy = GROUND + start;
     for (let y = sy - 1; y <= sy + 4; y++) for (let x = SHAFT_X - 4; x <= SHAFT_X + 4; x++) {
       const c = at(x, y);
-      if (c === T.GAS || c === T.LAVA || TILES[c].loose || c === T.AIR) set(x, y, L.rock);
+      if (c === T.GAS || c === T.LAVA || TILES[c].loose || c === T.AIR || c === T.MOLE) set(x, y, L.rock);
     }
     for (let x = SHAFT_X - 1; x <= SHAFT_X + 1; x++) { set(x, sy, T.AIR); set(x, sy + 1, T.AIR); }
   }

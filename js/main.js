@@ -1,19 +1,19 @@
 // Deepward — boot, input, loop, HUD and panels.
 import {
   TS, ORES, ORE_KEYS, TILES, BRANCHES, TREE, BOONS, TAGS, MILESTONES, JOURNAL, LAYERS, TIER_NAMES,
-  SMELT_RATE, HEAT_MAX, HEAT_RULES, GROUND, PEOPLE, PAGES, layerIndex,
-} from './data.js?v=15';
+  SMELT_RATE, HEAT_MAX, HEAT_RULES, EVENTS, GROUND, PEOPLE, PAGES, layerIndex,
+} from './data.js?v=16';
 import {
   createMeta, nodeState, buyNode, lvl, perks, startOptions, smelt, mergeMeta, affordableCount, boonPool, setHeat, canAfford,
-} from './meta.js?v=15';
+} from './meta.js?v=16';
 import {
   createRun, step, toggleRecall, packCount, depthOf, packFull, addOre, pickBoon, rerollOffer, makeOffer,
-  serializeRun, deserializeRun, boonDef, SAVE_VERSION,
-} from './world.js?v=15';
-import { buildArt, buildSurface } from './art.js?v=15';
-import { nodeIcon, personIcon } from './icons.js?v=15';
-import { createRenderer } from './render.js?v=15';
-import { sfx, unlockAudio, isMuted, setMuted } from './audio.js?v=15';
+  serializeRun, deserializeRun, boonDef, declineOffer, SAVE_VERSION,
+} from './world.js?v=16';
+import { buildArt, buildSurface } from './art.js?v=16';
+import { nodeIcon, personIcon } from './icons.js?v=16';
+import { createRenderer } from './render.js?v=16';
+import { sfx, unlockAudio, isMuted, setMuted } from './audio.js?v=16';
 
 const SAVE_KEY = 'deepward_save_v5';
 const STEP = 1 / 60;
@@ -167,6 +167,7 @@ const OFFER_TEXT = {
   crate: ['Relic crate!', 'Lasts this dive.'],
   gate: ['Through the gate!', 'Lasts this dive.'],
   start: ['Blessed start', 'Lasts this dive.'],
+  mole: ['The mole trades', 'A boon for 8 ore from your pack.'],
 };
 function showOffer() {
   const o = run.offer;
@@ -181,6 +182,7 @@ function showOffer() {
   for (const el of document.querySelectorAll('[data-boon]')) el.onclick = () => choose(el.dataset.boon);
   const rr = $('#offer-reroll');
   rr.style.display = run.rerolls > 0 ? 'block' : 'none';
+  $('#offer-skip').style.display = o.kind === 'mole' ? 'block' : 'none';
   rr.textContent = `Reroll (${run.rerolls} left)`;
   show('offer', true);
 }
@@ -272,6 +274,9 @@ function handleEvents() {
       case 'lamp_hungry': sfx.nope(); toast('It needs <b>Sunstone</b>.', 2500); break;
       case 'lamp_lit': sfx.heartBreak(); R.flash = 1; R.flashCol = '255,240,190'; R.shake = 5; R.burst(wx, wy, ['#ffe070', '#fffbe0', '#fff'], 70, 220); break;
       case 'cat': sfx.recover(); R.floater(wx, wy - 10, 'Mrrp.', '#e2ad2e', true); break;
+      case 'mole_poor': toast('The mole wants 8 ore.', 2200); break;
+      case 'mole_bye': R.floater(w.player.x * TS + 8, w.player.y * TS - 10, 'Suit yourself.', '#c8a878'); break;
+      case 'heal': sfx.recover(); R.floater(w.player.x * TS + 8, w.player.y * TS - 10, '+♥', '#ff8a8a'); break;
       case 'heart_wake': sfx.tremor(); R.shake = 3; R.flash = 0.35; R.flashCol = '255,60,110'; break;
       case 'heart_beat': sfx.heartBeat(e.phase); R.shake = 2 + e.phase; R.flash = 0.15 + 0.08 * e.phase; R.flashCol = '255,40,90'; break;
       case 'heart_break': sfx.heartBreak(); R.flash = 1; R.flashCol = '255,230,240'; R.shake = 6; R.burst(wx, wy, ['#ff6a8a', '#ffc0d4', '#fff'], 60, 200); ; break;
@@ -295,6 +300,8 @@ function newDive(start = meta.start) {
   run = createRun(meta, { start });
   R.cam.init = false; lastBoonKey = '';
   save(); startPlay();
+  const ev = run.event && EVENTS.find((x) => x.id === run.event);
+  if (ev) setTimeout(() => toast(ev.text, 3000), 400);
 }
 
 function renderTitle() {
@@ -560,6 +567,7 @@ function wire() {
   rb.addEventListener('contextmenu', (e) => e.preventDefault());
   $('#summary-next').onclick = () => { sfx.click(); renderVillage(); };
   $('#village-go').onclick = () => { unlockAudio(); sfx.click(); newDive(); };
+  $('#offer-skip').onclick = () => { if (run && declineOffer(run)) { sfx.click(); handleEvents(); } };
   $('#offer-reroll').onclick = () => { if (run && rerollOffer(run)) { handleEvents(); showOffer(); } };
   for (const b of document.querySelectorAll('#vtabs button')) b.onclick = () => { sfx.click(); vtab = b.dataset.tab; renderVillage(); };
   const mute = $('#mute-btn');

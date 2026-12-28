@@ -1,6 +1,6 @@
 // Deepward pixel art, all generated in code at boot. 16×16 tiles, crisp scaling.
-import { T, TS, ORES, W, GROUND, SHAFT_X, TILES } from './data.js?v=15';
-import { RNG } from './rng.js?v=15';
+import { T, TS, ORES, W, GROUND, SHAFT_X, TILES } from './data.js?v=16';
+import { RNG } from './rng.js?v=16';
 
 const VARIANTS = 4;
 const mk = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
@@ -333,6 +333,11 @@ export function buildArt() {
   s.heart = buildHeart();
   s.lampCold = buildFirstLamp(false);
   s.lampLit = buildFirstLamp(true);
+  s.mole = sprite([
+    '................', '................', '................', '................', '................',
+    '.....oooooo.....', '....oooooooo....', '...oKKooooKKo...', '...oKLooooLKo...', '..ooooooooooooR.',
+    '..oooooooooooRR.', '..oooooooooooo..', '...oooooooooo...', '...ww.oooo.ww...', '................', '................',
+  ]);
   s.cat = sprite([
     '................', '................', '................', '................', '................', '................',
     '...X.....X......', '...XX...XX......', '...XXXXXXX......', '...XEXXXEX......', '...XXXXXXX...X..',

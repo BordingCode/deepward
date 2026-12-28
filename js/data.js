@@ -19,7 +19,7 @@ export const T = {
   CRYS: 8, QUARTZ: 9, SHARDS: 10, BASALT: 11, OBSID: 12, CINDER: 13, HROCK: 14, VEIN: 15,
   GATE: 16, EDGE: 17, BEDROCK: 18, OIL: 19, LANTERN: 20, CRATE: 21, GAS: 22, LAVA: 23, HEART: 24,
   COAL: 25, COPPER: 26, IRON: 27, SILVER: 28, CRYSTAL: 29, EMBER: 30, HEARTSTONE: 31, PAGE: 32,
-  ROOTROCK: 33, BONE: 34, ROTTEN: 35, GLOWROOT: 36, DARK: 37, SHALE: 38, DUST: 39, SUNSTONE: 40, FIRSTLAMP: 41,
+  ROOTROCK: 33, BONE: 34, ROTTEN: 35, GLOWROOT: 36, DARK: 37, SHALE: 38, DUST: 39, SUNSTONE: 40, FIRSTLAMP: 41, MOLE: 42,
 };
 
 export const ORES = {
@@ -79,6 +79,7 @@ tile(T.DARK,     { name: 'dark rock', hp: 2, mat: 'hard' });
 tile(T.SHALE,    { name: 'black shale', hp: 5, mat: 'glass' });
 tile(T.DUST,     { name: 'dark dust', hp: 1.4, mat: 'soft', loose: true, rockDmg: 1 });
 tile(T.SUNSTONE, { name: 'sunstone', hp: 4, mat: 'glass', ore: 'sun', oilGive: 3 });
+tile(T.MOLE,     { name: 'the mole', solid: false, mole: true });
 tile(T.FIRSTLAMP, { name: 'the First Lamp', hp: 1, mat: 'glass', firstLamp: true });
 
 // ---------- layers ----------
@@ -278,6 +279,9 @@ export const BOONS = [
   { id: 'oath', name: 'Blood oath', tag: 'Curse', pool: 'altar', curse: true, desc: "Hit 80% harder. You drop to 1 heart and can't heal." },
   { id: 'bargain', name: 'Dark bargain', tag: 'Curse', pool: 'altar', curse: true, desc: 'Carry 20 more ore. Lose 25 s of light now.' },
   { id: 'brittle', name: 'Brittle mine', tag: 'Curse', pool: 'altar', curse: true, desc: 'Every block is 40% softer. Falls hurt from 2 m.' },
+  { id: 'thrifty', name: 'Thrifty', tag: 'Light', desc: 'The lamp does not burn while the teleport charges' },
+  { id: 'diver', name: 'Deep diver', tag: 'Speed', desc: 'Hit 3% harder for every 10 m below your start' },
+  { id: 'mender', name: 'Mender', tag: 'Rock', desc: 'Every 12 ore blocks heal 1 heart' },
   // Heat rewards: one per Heat beaten (pool: 'heat1'..'heat5')
   { id: 'firefly', name: 'Firefly', tag: 'Light', pool: 'heat1', desc: '+1 s of light for every ore block' },
   { id: 'mole', name: 'Mole', tag: 'Speed', pool: 'heat2', desc: 'Plain rock takes half the hits' },
@@ -285,6 +289,23 @@ export const BOONS = [
   { id: 'rush', name: 'Gold rush', tag: 'Ore', pool: 'heat4', desc: 'The next 12 ore blocks give triple' },
   { id: 'catnap', name: "Biscuit's luck", tag: 'Rock', pool: 'heat5', desc: 'Falls never hurt you' },
 ];
+
+// ---------- a little variety per dive ----------
+// One rare room per dive (some dives have none) and sometimes a "today" event.
+export const ROOMS = [
+  { id: 'vault', w: 0.4 },   // a walled vault full of the layer's best ore, with a relic crate
+  { id: 'camp', w: 0.35 },   // an old miners' camp: a lantern, oil, a crate
+  { id: 'mole', w: 0.25 },   // a mole who trades a boon for 8 ore from your pack
+];
+export const ROOM_CHANCE = 0.65;
+export const MOLE_PRICE = 8;
+export const EVENTS = [
+  { id: 'rich',  text: 'Today: rich seams' },          // ore ×1.4
+  { id: 'calm',  text: 'Today: a quiet mine' },        // half the hazards
+  { id: 'stale', text: 'Today: stale air. Less light, more ore.' },
+  { id: 'cat',   text: 'Biscuit came along. +1 ♥' },
+];
+export const EVENT_CHANCE = 0.35;
 
 // ---------- milestones + the journal ----------
 // bonus: oil (s), power (+%), speed (+%), pack (+n). check(meta, dive) -> bool

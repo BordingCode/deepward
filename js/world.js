@@ -7,11 +7,11 @@ import {
   T, TILES, ORES, W, H, GROUND, SHAFT_X, GATES, LAYERS, POWER_BASE, SPEED_BASE, TIER_MUL, TIER_NAMES,
   FALL_HURT, GRAVITY, MAX_FALL, WALK_TIME, CLIMB_DOWN_TIME, HOP_TIME, RECALL_BASE, RECALL_PER_M,
   CREAK_TIME, CHAIN_CREAK, LAVA_WARN, LAVA_TICK, LAVA_HURT_EVERY, TREMOR_GAP, TREMOR_WARN, HEART_DEPTH,
-  HEAT_MAX, BOONS, PAGES, LAMP_NEED, DARK_DRAIN, DARK_LIGHT, hardAt, layerIndex, heatMods,
-} from './data.js?v=15';
-import { generate } from './gen.js?v=15';
-import { RNG } from './rng.js?v=15';
-import { perks, boonPool, checkMilestones, nextPage } from './meta.js?v=15';
+  HEAT_MAX, BOONS, PAGES, ROOMS, ROOM_CHANCE, EVENTS, EVENT_CHANCE, MOLE_PRICE, LAMP_NEED, DARK_DRAIN, DARK_LIGHT, hardAt, layerIndex, heatMods,
+} from './data.js?v=16';
+import { generate } from './gen.js?v=16';
+import { RNG } from './rng.js?v=16';
+import { perks, boonPool, checkMilestones, nextPage } from './meta.js?v=16';
 
 export const SAVE_VERSION = 5;
 const DIRS = { left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1] };
@@ -25,13 +25,22 @@ export function createRun(meta, opts = {}) {
   const heat = meta.heat | 0;
   const pageIdx = nextPage(meta);
   const deep = !!meta.heartBroken;
+  // a rare room and maybe a "today" event (not in the first few dives: learn the basics first)
+  const vr = new RNG(seed ^ 0xa11ce);
+  let room = null, event = null;
+  if ((meta.stats.runs | 0) >= 3 && vr.next() < ROOM_CHANCE) {
+    let k = vr.next();
+    room = ROOMS.find((r) => (k -= r.w) < 0)?.id || 'vault';
+  }
+  if ((meta.stats.runs | 0) >= 5 && vr.next() < EVENT_CHANCE) event = EVENTS[Math.floor(vr.next() * EVENTS.length)].id;
   const g = generate(seed, {
+    room, calm: event === 'calm', oreBoost: event === 'rich' ? 1.4 : event === 'stale' ? 1.25 : 1,
     heat, seams: pk.seams, lanterns: pk.lanterns, crates: pk.crates, start, deep,
     page: pageIdx == null ? null : PAGES[pageIdx].d, camp: pageIdx != null && !!PAGES[pageIdx].camp,
   });
   const sy = start ? GROUND + start + 1 : GROUND - 1;
   const w = {
-    meta, seed, start, heat, pageIdx, page: null, deep, lampPos: g.lamp, fed: 0, hm: heatMods(heat), tiles: g.tiles, heartPos: g.heart, perks: pk,
+    meta, seed, start, heat, pageIdx, page: null, deep, room, event, moleDone: false, oreBlocks: 0, lampPos: g.lamp, fed: 0, hm: heatMods(heat), tiles: g.tiles, heartPos: g.heart, perks: pk,
     rng: new RNG(seed ^ 0x5eed),
     boons: {}, offer: null, offerQueue: [], rerolls: pk.rerolls, picked: [],
     nextBoon: Math.floor(start / 10) * 10 + 10,
@@ -52,6 +61,8 @@ export function createRun(meta, opts = {}) {
     done: null, dug: 0, oreGot: 0, events: [], time: 0, cool: {}, endT: 0, s: null,
   };
   w.heartMax = w.heartHp;
+  if (event === 'stale') { w.player.maxOil -= 10; w.player.oil -= 10; }
+  if (event === 'cat') { w.player.maxHearts++; w.player.hearts++; }
   refresh(w);
   if (pk.blessed) makeOffer(w, 'start');
   return w;
@@ -110,6 +121,25 @@ export function makeOffer(w, kind) {
   w.offer = { kind, cards };
   emit(w, 'offer', { kind });
 }
+// The mole: a boon for MOLE_PRICE ore from your pack (taken from your biggest piles first).
+function payMole(w) {
+  let left = MOLE_PRICE;
+  while (left > 0) {
+    const s = w.pack.slots.slice().sort((a, b) => b.n - a.n)[0];
+    if (!s) break;
+    const take = Math.min(left, s.n);
+    s.n -= take; left -= take;
+    if (!s.n) w.pack.slots.splice(w.pack.slots.indexOf(s), 1);
+  }
+  w.moleDone = true;
+}
+export function declineOffer(w) {
+  if (!w.offer || w.offer.kind !== 'mole') return false;
+  w.offer = null; w.moleDone = true;
+  emit(w, 'mole_bye');
+  if (w.offerQueue.length) makeOffer(w, w.offerQueue.shift());
+  return true;
+}
 export function rerollOffer(w) {
   if (!w.offer || w.rerolls <= 0) return false;
   w.rerolls--;
@@ -120,6 +150,7 @@ export function rerollOffer(w) {
 export function pickBoon(w, id) {
   if (!w.offer || !w.offer.cards.includes(id)) return false;
   const p = w.player;
+  if (w.offer.kind === 'mole') payMole(w);
   w.boons[id] = bn(w, id) + 1;
   w.picked.push(id);
   switch (id) {
@@ -515,7 +546,7 @@ export function step(w, dt, dir) {
     if (!p.underground) { p.underground = true; emit(w, 'descend'); }
     updateHome(w);
     if (p.oil > 0) {
-      p.oil = Math.max(0, p.oil - w.home.rate * dt);
+      if (!(p.state === 'recall' && bn(w, 'thrifty'))) p.oil = Math.max(0, p.oil - w.home.rate * dt);
       const margin = p.oil - w.home.needed;
       if (p.state !== 'recall') {
         if (margin < 15 && p.warned < 1) { p.warned = 1; emit(w, 'go_soon'); }
@@ -652,6 +683,7 @@ function tryDig(w, x, y, dir) {
 function pickHit(w, d) {
   const def = TILES[tileAt(w, d.x, d.y)];
   let dmg = w.s.power * (def.heart ? w.perks.heartMul : 1);
+  if (bn(w, 'diver')) dmg *= 1 + 0.03 * Math.max(0, Math.floor((depthOf(w.player.y) - w.start) / 10));
   const i = idx(d.x, d.y);
   if (w.perks.opening && !def.heart && !w.dmg.has(i)) dmg *= 1 + w.perks.opening;
   let crit = false;
@@ -696,6 +728,8 @@ function breakTile(w, x, y, src) {
     const base = w.s.oreBase + w.s.greed;
     n = base + (w.rng.chance(w.s.double) ? base : 0);
     if (w.rush > 0) { w.rush--; n *= 3; }
+    w.oreBlocks++;
+    if (bn(w, 'mender') && w.oreBlocks % 12 === 0 && !bn(w, 'oath') && w.player.hearts < w.player.maxHearts) { w.player.hearts++; emit(w, 'heal', { x, y }); }
     if (bn(w, 'firefly')) oil += addOil(w, 1);
     kept = addOre(w, ore, n);
   }
@@ -790,6 +824,10 @@ function enterTile(w) {
     p.deepest = dep;
   }
   while (p.deepest >= w.nextBoon) { w.nextBoon += 10; makeOffer(w, 'depth'); }
+  if (tileAt(w, p.x, p.y) === T.MOLE && !w.moleDone) {
+    if (packCount(w.pack.slots) >= MOLE_PRICE) makeOffer(w, 'mole');
+    else nag(w, 'mole_poor', {}, 3);
+  }
   if (w.lampPos && !w.catSeen && Math.abs(p.x - (w.lampPos.x + 3)) <= 2 && Math.abs(p.y - (w.lampPos.y + 2)) <= 1) {
     w.catSeen = true; emit(w, 'cat', { x: w.lampPos.x + 3, y: w.lampPos.y + 2 });
   }
